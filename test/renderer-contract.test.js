@@ -31,7 +31,7 @@ class Element {
 }
 
 global.window = {};
-const createRenderer = require("../renderer/a2ui-renderer.js");
+const createRenderer = require("../src/renderer/a2ui-renderer.js");
 global.document = { createElement: tag => new Element(tag) };
 
 test("createA2uiRenderer returns an object with all expected methods", () => {
