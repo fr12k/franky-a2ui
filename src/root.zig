@@ -14,6 +14,7 @@ pub const catalog = @import("catalog.zig");
 pub const graph = @import("graph.zig");
 pub const table = @import("table.zig");
 pub const json_util = @import("json_util.zig");
+pub const assets = @import("assets.zig");
 
 // Re-export the most commonly used functions at the top level.
 pub const validateComponents = catalog.validateComponents;
