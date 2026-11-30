@@ -295,6 +295,22 @@ const demos = [
   }
 ];
 
+// Describe a local action for the event log so clicks on local-action
+// buttons produce visible feedback (local actions bypass fireAction).
+function describeLocalAction(action, renderer, state) {
+  const op = action.operation;
+  const path = action.path;
+  const cur = renderer.pointerGet(state.localModel, path);
+  const shown = cur == null ? "" : typeof cur === "string" ? JSON.stringify(cur) : String(cur);
+  if (op === "setPath") return "local setPath " + path + " = " + shown;
+  if (op === "increment") {
+    const delta = action.delta === undefined ? 1 : action.delta;
+    const sign = delta >= 0 ? "+" + delta : String(delta);
+    return "local increment " + path + " " + sign + " -> " + shown;
+  }
+  return "local " + op + " " + path + " -> " + shown;
+}
+
 // --- Render every demo --------------------------------------------------
 const catalog = document.getElementById("catalog");
 
@@ -333,7 +349,13 @@ demos.forEach((demo, idx) => {
   };
 
   const renderer = window.createA2uiRenderer(state, fireAction, {
-    onLocalChange: () => { /* renderer re-renders automatically */ }
+    onLocalChange: ({ action }) => {
+      // The renderer only auto-renders when onLocalChange is absent; since
+      // we provide it to log the action, re-render explicitly so bound
+      // @local text/inputs reflect the new value immediately.
+      renderer.renderTree(surface);
+      log.textContent = describeLocalAction(action, renderer, state);
+    }
   });
   renderer.renderTree(surface);
   // Keep a ref so the streaming demo's fireAction can find its renderer.
