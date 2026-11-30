@@ -332,3 +332,201 @@ test "DateTimeInput validates value binding" {
         \\[{"id":"dt","component":"DateTimeInput"}]
     , "value");
 }
+
+// --- Phase 5 tests ---
+
+test "@call function binding accepted in DynamicString" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":{"@call":"formatString","args":{"value":"Hello ${/name}"}}}]
+    );
+}
+
+test "@call with unknown property rejected" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":{"@call":"formatString","args":{"value":"hi"},"extra":"bad"}}]
+    , "unknown property");
+}
+
+test "@checks accepted on TextField" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"tf","component":"TextField","label":"Email","value":{"@path":"/email"},
+        \\"@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/email"}}},"message":"Required"}]}]
+    );
+}
+
+test "@checks accepted on Button" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"btn","component":"Button","child":"lbl","action":{"event":{"name":"submit"}},
+        \\"@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/terms"}}}}]},
+        \\{"id":"lbl","component":"Text","text":"Submit"}]
+    );
+}
+
+test "@checks rejected on non-checkable component" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":"hi","@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/x"}}}}]}]
+    , "not supported");
+}
+
+test "@checks rejects unknown property" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"tf","component":"TextField","label":"L","value":{"@path":"/x"},
+        \\"@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/x"}}},"message":"M","extra":"bad"}]}]
+    , "unknown property");
+}
+
+test "@checks rejects missing condition" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"tf","component":"TextField","label":"L","value":{"@path":"/x"},
+        \\"@checks":[{"message":"M"}]}]
+    , "condition");
+}
+
+test "@metadata.extensions accepted with valid keys" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":"hi","@metadata":{"extensions":{"custom_theme":{"variant":"dark"}}}}]
+    );
+}
+
+test "@metadata.extensions rejected with invalid UAX31 key" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":"hi","@metadata":{"extensions":{"invalid-key":true}}}]
+    , "UAX");
+}
+
+test "@accessibility accepted with valid attributes" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":"hi","@accessibility":{"label":"Greeting","live":"polite"}}]
+    );
+}
+
+test "@accessibility rejected with invalid live value" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":"hi","@accessibility":{"live":"loud"}}]
+    , "live");
+}
+
+test "@catalogId accepted as string" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":"hi","@catalogId":"https://example.com/catalog.json"}]
+    );
+}
+
+test "template ChildList accepted in children" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"root","component":"Column","children":[{"componentId":"item","path":"/items"}]},
+        \\{"id":"item","component":"Text","text":"template"}]
+    );
+}
+
+test "template ChildList rejected with invalid path" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"root","component":"Column","children":[{"componentId":"item","path":"not-a-pointer"}]},
+        \\{"id":"item","component":"Text","text":"x"}]
+    , "path");
+}
+
+test "action.functionCall accepted" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"btn","component":"Button","child":"lbl","action":{"functionCall":{"@call":"openUrl","args":{"url":"https://example.com"}}}},
+        \\{"id":"lbl","component":"Text","text":"Go"}]
+    );
+}
+
+test "action rejects multiple handlers" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"btn","component":"Button","child":"lbl","action":{"event":{"name":"x"},"functionCall":{"@call":"openUrl","args":{"url":"https://x"}}}},
+        \\{"id":"lbl","component":"Text","text":"Go"}]
+    , "exactly one");
+}
+
+test "function regex requires pattern arg" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"tf","component":"TextField","label":"L","value":{"@path":"/x"},
+        \\"@checks":[{"condition":{"@call":"regex","args":{"value":{"@path":"/x"}}}}]}]
+    , "pattern");
+}
+
+test "function length requires min or max" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"tf","component":"TextField","label":"L","value":{"@path":"/x"},
+        \\"@checks":[{"condition":{"@call":"length","args":{"value":{"@path":"/x"}}}}]}]
+    , "min");
+}
+
+test "function pluralize requires one and other" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":{"@call":"pluralize","args":{"value":5,"one":"item"}}}]
+    , "other");
+}
+
+test "Slider steps must be positive" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"s","component":"Slider","min":0,"max":10,"steps":0,"value":5}]
+    , "steps");
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"s","component":"Slider","min":0,"max":10,"steps":"five","value":5}]
+    , "steps");
+}
+
+test "checkable_components contains expected names" {
+    const expected = [_][]const u8{ "TextField", "ChoicePicker", "Slider", "CheckBox", "DateTimeInput", "Button" };
+    for (expected) |name| {
+        var found = false;
+        for (a2ui.checkable_components) |c| {
+            if (std.mem.eql(u8, c, name)) { found = true; break; }
+        }
+        if (!found) return error.TestUnexpectedResult;
+    }
+}
+
+test "known_functions contains expected names" {
+    const expected = [_][]const u8{ "required", "regex", "length", "numeric", "email", "formatString", "formatNumber", "formatCurrency", "formatDate", "pluralize", "openUrl", "and", "or", "not" };
+    for (expected) |name| {
+        var found = false;
+        for (a2ui.known_functions) |f| {
+            if (std.mem.eql(u8, f, name)) { found = true; break; }
+        }
+        if (!found) return error.TestUnexpectedResult;
+    }
+}

@@ -24,14 +24,16 @@ h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid #ccc; paddin
 <h2>Playground</h2>
 <p>Paste a component JSON array below and click Render:</p>
 <textarea id="playground-input" rows="12" style="width:100%; font-family: monospace; font-size: 0.85rem;">[
-  {"id":"root","component":"Column","children":["title","alert","table","form","submit"]},
+  {"id":"root","component":"Column","children":["title","alert","table","form","checks_demo","submit"]},
   {"id":"title","component":"Text","text":"Example Form"},
   {"id":"alert","component":"Alert","text":"Fill in all fields","tone":"warning"},
   {"id":"table","component":"DataTable","caption":"Users","columns":[{"key":"name","label":"Name"},{"key":"role","label":"Role"}],"rows":{"@path":"/users"}},
   {"id":"form","component":"Row","children":["name","enabled"]},
-  {"id":"name","component":"TextField","label":"Name","value":{"@path":"/form/name"}},
-  {"id":"enabled","component":"CheckBox","label":"Enabled","checked":{"@path":"/form/enabled"}},
-  {"id":"submit","component":"Button","label":"Save","action":{"event":{"name":"save","context":{"name":{"@path":"/form/name"}}}}}
+  {"id":"name","component":"TextField","label":"Name","value":{"@path":"/form/name"},"@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/form/name"}}},"message":"Name is required"}]},
+  {"id":"enabled","component":"CheckBox","label":"Enabled","value":{"@path":"/form/enabled"}},
+  {"id":"checks_demo","component":"Text","text":{"@call":"formatString","args":{"value":"Hello ${/form/name}!"}},"@accessibility":{"label":"Greeting","live":"polite"}},
+  {"id":"submit","component":"Button","child":"submitLabel","action":{"event":{"name":"save","context":{"name":{"@path":"/form/name"}}}},"@checks":[{"condition":{"@call":"required","args":{"value":{"@path":"/form/name"}}},"message":"Name required to submit"}]},
+  {"id":"submitLabel","component":"Text","text":"Save"}
 ]</textarea>
 <br>
 <button id="playground-render" type="button">Render</button>

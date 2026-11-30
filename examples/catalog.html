@@ -417,6 +417,89 @@ const demos = [
       { id: "dt", component: "DateTimeInput", label: "Event date", value: { "@local": "/local/date" }, enableDate: true, enableTime: false }
     ],
     localModel: { local: { date: "2025-06-15" } }
+  },
+  {
+    name: "@checks (TextField)",
+    desc: "Renderer-side validation checks. TextField with required + email checks. Type an invalid email to see the condition evaluate.",
+    props: '@checks[{condition:{@call,args},message?}] on checkable components',
+    components: [
+      { id: "root", component: "Column", children: ["email", "status"] },
+      { id: "email", component: "TextField", label: "Email", value: { "@local": "/local/email" },
+        "@checks": [
+          { condition: { "@call": "required", args: { value: { "@path": "/local/email" } } }, message: "Email is required" },
+          { condition: { "@call": "email", args: { value: { "@path": "/local/email" } } }, message: "Must be a valid email" }
+        ]
+      },
+      { id: "status", component: "Text", text: { "@call": "formatString", args: { value: "Input: ${/local/email}" } } }
+    ],
+    localModel: { local: { email: "" } }
+  },
+  {
+    name: "@checks (Button)",
+    desc: "Button with a @checks condition (AND of two required fields). The checks validate structure; click to fire the event.",
+    props: '@checks on Button: condition with @call and/or/not logic',
+    components: [
+      { id: "root", component: "Column", children: ["terms", "contact", "submit"] },
+      { id: "terms", component: "CheckBox", label: "Accept terms", value: { "@local": "/local/terms" } },
+      { id: "contact", component: "TextField", label: "Email or phone", value: { "@local": "/local/contact" } },
+      { id: "submit", component: "Button", child: "submitLabel",
+        action: { event: { name: "submit_form", userMessage: "Form submitted" } },
+        "@checks": [
+          { condition: { "@call": "and", args: { values: [
+            { "@call": "required", args: { value: { "@path": "/local/terms" } } },
+            { "@call": "required", args: { value: { "@path": "/local/contact" } } }
+          ] } }, message: "Must accept terms and provide contact info" }
+        ]
+      },
+      { id: "submitLabel", component: "Text", text: "Submit" }
+    ],
+    localModel: { local: { terms: false, contact: "" } }
+  },
+  {
+    name: "@call function bindings",
+    desc: "Text components with @call function bindings: formatString, formatNumber, formatCurrency, pluralize.",
+    props: 'text: {"@call":"formatString|formatNumber|formatCurrency|pluralize",args:{...}}',
+    components: [
+      { id: "root", component: "Column", children: ["fs", "fn", "fc", "pl"] },
+      { id: "fs", component: "Text", text: { "@call": "formatString", args: { value: "Hello ${/user/name}!" } } },
+      { id: "fn", component: "Text", text: { "@call": "formatNumber", args: { value: 1234567.891, decimals: 2, grouping: true } } },
+      { id: "fc", component: "Text", text: { "@call": "formatCurrency", args: { value: 42.5, currency: "USD" } } },
+      { id: "pl", component: "Text", text: { "@call": "pluralize", args: { value: 3, one: "item", other: "items" } } }
+    ],
+    dataModel: { user: { name: "World" } }
+  },
+  {
+    name: "@metadata & @accessibility",
+    desc: "Component with @metadata.extensions (vendor metadata) and @accessibility attributes (screen reader support).",
+    props: '@metadata{extensions:{key:val}}, @accessibility{label?,description?,live?,hidden?}',
+    components: [
+      { id: "root", component: "Column", children: ["a11y"] },
+      { id: "a11y", component: "Text", text: "Accessible greeting",
+        "@accessibility": { label: "Greeting", description: "Welcomes the user", live: "polite" },
+        "@metadata": { extensions: { custom_theme: { variant: "dark" }, telemetry_id: "greeting-001" } }
+      }
+    ]
+  },
+  {
+    name: "Template ChildList",
+    desc: "Column with a template ChildList — children expand dynamically from a data model array. Three items render from /items.",
+    props: 'children: [{componentId, path}] — dynamic list from data model',
+    components: [
+      { id: "root", component: "Column", children: [{ componentId: "item", path: "/items" }] },
+      { id: "item", component: "Text", text: "List item" }
+    ],
+    dataModel: { items: [{}, {}, {}] }
+  },
+  {
+    name: "action.functionCall",
+    desc: "Button with a functionCall action (openUrl). Clicking evaluates the function locally — no event round trip.",
+    props: 'action.functionCall{@call,args,catalogId?}',
+    components: [
+      { id: "root", component: "Column", children: ["btn"] },
+      { id: "btn", component: "Button", child: "btnLabel",
+        action: { functionCall: { "@call": "openUrl", args: { url: "https://a2ui.org" } } } },
+      { id: "btnLabel", component: "Text", text: "Open a2ui.org" }
+    ]
   }
 
 ];

@@ -49,6 +49,9 @@ fn graphHeight(nodes: *Graph, node: *GraphNode, depth: usize) error{ Cycle, TooD
     if (node.component.object.get("children")) |children| {
         if (children.array.items.len > limits.max_child_refs) return error.TooManyChildren;
         for (children.array.items) |child| {
+            // Template ChildList items are objects; skip them for graph traversal
+            // (their componentId is a template, resolved at render time).
+            if (child != .string) continue;
             if (nodes.getPtr(child.string)) |next|
                 height = @max(height, 1 + try graphHeight(nodes, next, depth + 1));
         }
