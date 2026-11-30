@@ -114,7 +114,7 @@ const demos = [
       { id: "b", component: "Button", label: "Set to 42",
         action: { local: { operation: "setPath", path: "/local/counter", value: "42" } } }
     ],
-    localModel: { counter: "not set yet" }
+    localModel: { local: { counter: "not set yet" } }
   },
   {
     name: "Button (increment)",
@@ -128,7 +128,7 @@ const demos = [
       { id: "inc", component: "Button", label: "+",
         action: { local: { operation: "increment", path: "/local/n", delta: 1, min: 0, max: 10 } } }
     ],
-    localModel: { n: 0 }
+    localModel: { local: { n: 0 } }
   },
   {
     name: "TextField",
@@ -139,7 +139,7 @@ const demos = [
       { id: "f", component: "TextField", label: "Your name", value: { "@local": "/local/name" } },
       { id: "echo", component: "Text", text: { "@local": "/local/name" } }
     ],
-    localModel: { name: "" }
+    localModel: { local: { name: "" } }
   },
   {
     name: "CheckBox",
@@ -150,7 +150,7 @@ const demos = [
       { id: "c", component: "CheckBox", label: "Enable feature", checked: { "@local": "/local/on" } },
       { id: "st", component: "Text", text: { "@local": "/local/on" } }
     ],
-    localModel: { on: false }
+    localModel: { local: { on: false } }
   },
   {
     name: "Card",
