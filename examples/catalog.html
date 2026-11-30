@@ -426,8 +426,8 @@ const demos = [
       { id: "root", component: "Column", children: ["email", "status"] },
       { id: "email", component: "TextField", label: "Email", value: { "@local": "/local/email" },
         "@checks": [
-          { condition: { "@call": "required", args: { value: { "@path": "/local/email" } } }, message: "Email is required" },
-          { condition: { "@call": "email", args: { value: { "@path": "/local/email" } } }, message: "Must be a valid email" }
+          { condition: { "@call": "required", args: { value: { "@local": "/local/email" } } }, message: "Email is required" },
+          { condition: { "@call": "email", args: { value: { "@local": "/local/email" } } }, message: "Must be a valid email" }
         ]
       },
       { id: "status", component: "Text", text: { "@call": "formatString", args: { value: "Input: ${/local/email}" } } }
@@ -446,8 +446,8 @@ const demos = [
         action: { event: { name: "submit_form", userMessage: "Form submitted" } },
         "@checks": [
           { condition: { "@call": "and", args: { values: [
-            { "@call": "required", args: { value: { "@path": "/local/terms" } } },
-            { "@call": "required", args: { value: { "@path": "/local/contact" } } }
+            { "@call": "required", args: { value: { "@local": "/local/terms" } } },
+            { "@call": "required", args: { value: { "@local": "/local/contact" } } }
           ] } }, message: "Must accept terms and provide contact info" }
         ]
       },

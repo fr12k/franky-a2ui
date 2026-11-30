@@ -134,6 +134,7 @@ body.a2ui-presenter .a2-card-box { max-width: 100%; }
 /* v1.0 Button variants */
 .a2-button-primary { font-weight: 600; }
 .a2-button-borderless { border: none; background: transparent; }
+.a2-button-wrap { display: flex; flex-direction: column; gap: 4px; }
 
 /* v1.0 Text variant */
 .a2-text-caption { font-size: 0.85em; color: var(--dim, #9a9aa3); }
