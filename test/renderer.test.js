@@ -786,6 +786,18 @@ test("action.functionCall executes on click without error", () => {
   assert.doesNotThrow(() => btn.click());
 });
 
+test("sandboxRpc function call does not throw on click", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["btn"] },
+    { id: "btn", component: "Button", child: "lbl", action: { functionCall: { "@call": "sandboxRpc", args: { service: "echo", handler: "echo", arguments: { text: "hi" } } } } },
+    { id: "lbl", component: "Text", text: "Echo" },
+  ], {});
+  const btn = root.children[0].children[0];
+  // sandboxRpc uses fetch which is not available in Node test env;
+  // just verify it doesn't throw.
+  assert.doesNotThrow(() => btn.click());
+});
+
 test("@checks: TextField renders error element when checks present", () => {
   const state = { components: [
     { id: "root", component: "Column", children: ["tf"] },
