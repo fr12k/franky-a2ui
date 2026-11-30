@@ -187,6 +187,25 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
       }
       return null;
     },
+    // v3.x franky extension -- sandboxRpc: POST to /a2ui/rpc for
+    // LLM-free backend calls to sandboxed Python services.
+    // Returns null (async); the SSE updateDataModel from the
+    // server updates the data model and components re-render.
+    sandboxRpc(args) {
+      if (typeof fetch !== "function") return null;
+      const payload = args || {};
+      // Resolve @path/@local refs in arguments before POSTing.
+      const resolved = {};
+      for (const [k, v] of Object.entries(payload)) {
+        resolved[k] = resolveDynamic(v);
+      }
+      fetch("/a2ui/rpc", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(resolved),
+      }).catch((e) => console.error("sandboxRpc POST failed", e));
+      return null;
+    },
   };
   function toBool(v) {
     if (v == null) return false;
