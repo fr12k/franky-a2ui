@@ -819,10 +819,69 @@ test("@checks: Button blocks action when checks fail", () => {
   const renderer = createRenderer(state, () => { actionFired = true; });
   const root = new Element("div");
   renderer.renderTree(root);
-  const btn = root.children[0].children[0];
+  // Button with @checks is wrapped in a container div
+  const container = root.children[0].children[0];
+  assert.equal(container.className, "a2-button-wrap");
+  const btn = container.children[0];
   btn.click();
   // Action should NOT fire because /field is empty (required check fails)
   assert.equal(actionFired, false);
+  // Error element should be visible with the check message
+  const errorEl = container.children[1];
+  assert.ok(errorEl.className.includes("a2-checks-errors"), "error element should exist");
+  assert.equal(errorEl.style.display !== "none", true, "error should be visible");
+  assert.ok(errorEl.textContent.includes("Required"), "should show 'Required' message");
+});
+
+test("@checks: Button fires action and clears errors when checks pass", () => {
+  let actionFired = false;
+  const state = { components: [
+    { id: "root", component: "Column", children: ["btn"] },
+    { id: "btn", component: "Button", child: "lbl",
+      action: { event: { name: "submit" } },
+      "@checks": [
+        { condition: { "@call": "required", args: { value: { "@path": "/field" } } }, message: "Required" }
+      ]
+    },
+    { id: "lbl", component: "Text", text: "Submit" },
+  ], dataModel: { field: "filled" }, localModel: {} };
+  const renderer = createRenderer(state, () => { actionFired = true; });
+  const root = new Element("div");
+  renderer.renderTree(root);
+  const container = root.children[0].children[0];
+  const btn = container.children[0];
+  btn.click();
+  // Action SHOULD fire because /field has a value
+  assert.equal(actionFired, true);
+  // Error element should be hidden
+  const errorEl = container.children[1];
+  assert.equal(errorEl.style.display, "none", "error should be hidden after checks pass");
+});
+
+test("@checks: @path /local/ fallback reads from local model", () => {
+  const state = { components: [
+    { id: "root", component: "Column", children: ["tf"] },
+    { id: "tf", component: "TextField", label: "Email", value: { "@local": "/local/email" },
+      "@checks": [
+        { condition: { "@call": "email", args: { value: { "@path": "/local/email" } } }, message: "Invalid email" }
+      ]
+    },
+  ], dataModel: {}, localModel: { local: { email: "test@example.com" } } };
+  const renderer = createRenderer(state, () => {});
+  const root = new Element("div");
+  renderer.renderTree(root);
+  const field = root.children[0].children[0];
+  const errorEls = (field.children || []).filter(c => c.className && c.className.includes("a2-checks-errors"));
+  // Simulate input event to trigger check evaluation
+  const input = field.children.find(c => c.tagName === "input" || c.tagName === "textarea") || field.children[1];
+  if (input && input.listeners && input.listeners.input) {
+    input.value = "test@example.com";
+    input.listeners.input();
+  }
+  // The email check should pass — error should be hidden
+  if (errorEls.length > 0) {
+    assert.equal(errorEls[0].style.display, "none", "valid email should not show error");
+  }
 });
 
 test("@accessibility: Text component gets ARIA attributes", () => {

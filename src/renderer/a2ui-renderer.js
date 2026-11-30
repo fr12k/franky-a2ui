@@ -106,7 +106,14 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
   }
 
   function readSourceValue(source, path) {
-    if (source === "@path") return pointerGet(state.dataModel, path);
+    if (source === "@path") {
+      // @path bindings that point to /local/... are resolved against the
+      // local model as a fallback, so checks can reference locally-bound values.
+      const val = pointerGet(state.dataModel, path);
+      if (val !== undefined) return val;
+      if (path.startsWith("/local/")) return pointerGet(state.localModel, path);
+      return undefined;
+    }
     if (source === "@local") return pointerGet(state.localModel, path);
     return undefined;
   }
@@ -624,12 +631,23 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
       const hasChecks = Array.isArray(def["@checks"]);
       // @accessibility
       applyAccessibility(el, def);
+      // When @checks are present, wrap button + error element in a container
+      const checkErrorEl = hasChecks ? createCheckErrorElement(def) : null;
       el.addEventListener("click", () => {
         if (renderedGeneration !== generation) return;
         // Evaluate @checks before dispatching action; block if any fail
         if (hasChecks) {
           const result = evaluateChecks(def);
-          if (!result.valid) return; // checks failed, do not fire action
+          if (!result.valid) {
+            // Show error messages so the user knows why the action was blocked
+            if (checkErrorEl) updateCheckErrors(def, checkErrorEl);
+            return; // checks failed, do not fire action
+          }
+          // Checks passed — clear any previous error messages
+          if (checkErrorEl) {
+            checkErrorEl.style.display = "none";
+            checkErrorEl.textContent = "";
+          }
         }
         if (localAction) {
           if (surfaceRoot && applyLocalAction(localAction)) {
@@ -644,6 +662,13 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
         }
         if (eventAction) fireAction(def);
       });
+      if (checkErrorEl) {
+        const container = document.createElement("div");
+        container.className = "a2-button-wrap";
+        container.appendChild(el);
+        container.appendChild(checkErrorEl);
+        return container;
+      }
       return el;
     },
     TextField(def) {
