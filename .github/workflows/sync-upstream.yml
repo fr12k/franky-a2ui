@@ -1,0 +1,37 @@
+name: Sync upstream
+
+# Keep the fork's main in sync with upstream so that merges upstream
+# flow through to the GitHub Pages site. A successful sync push to main
+# then triggers the Pages workflow automatically.
+
+on:
+  schedule:
+    # Every 30 minutes.
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/fr12k/franky-a2ui.git
+          git fetch upstream main
+      - name: Merge upstream into main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Fast-forward if possible; otherwise create a merge commit so
+          # fork-only commits (e.g. Pages config) are preserved.
+          git merge upstream/main --ff-only || git merge upstream/main -m "chore: sync upstream main"
+      - name: Push to origin main
+        run: git push origin main
