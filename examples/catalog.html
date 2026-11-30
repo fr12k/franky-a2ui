@@ -332,16 +332,19 @@ demos.forEach((demo, idx) => {
   const state = {
     components: demo.components,
     dataModel: demo.dataModel || {},
-    localModel: Object.assign({}, demo.localModel || {})
+    localModel: structuredClone(demo.localModel || {})
   };
 
   const fireAction = (def) => {
     const ev = def.action && def.action.event;
     if (!ev) return;
-    // Special-case the streaming demo: append a token.
+    // Special-case the streaming demo: append a token, cycling through
+    // the list with a per-demo counter so each click adds a different word.
     if (ev.name === "append_token") {
       const tokens = [" a", " time", " there", " was", " a", " catalog", "."];
-      demo._renderer.appendDataModel("/stream/msg", tokens[idx % tokens.length]);
+      demo._streamIdx = (demo._streamIdx || 0) % tokens.length;
+      demo._renderer.appendDataModel("/stream/msg", tokens[demo._streamIdx]);
+      demo._streamIdx++;
       log.textContent = "appendDataModel -> /stream/msg";
       return;
     }
