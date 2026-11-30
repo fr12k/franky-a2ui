@@ -14,6 +14,7 @@ class Element {
     this.value = "";
     this.checked = false;
     this.listeners = Object.create(null);
+    this.style = {};
     this.classList = { add: name => { this.className += `${this.className ? " " : ""}${name}`; } };
   }
   append(...nodes) { for (const node of nodes) this.appendChild(node); }
@@ -472,4 +473,272 @@ test("shared host slide sync initializes index, bounds selection, and updates co
   assert.equal(counter.textContent, "1 / 3");
   document.getElementById = oldGet;
   document.body = oldBody;
+});
+
+test("Button v1.0 renders child component instead of label", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["btn"] },
+    { id: "btn", component: "Button", child: "btnLabel", variant: "primary",
+      action: { event: { name: "click" } } },
+    { id: "btnLabel", component: "Text", text: "Submit" },
+  ]);
+  const btn = root.children[0].children[0];
+  assert.equal(btn.tagName, "button");
+  assert.equal(btn.className, "a2-button a2-button-primary");
+  // The child Text component should be rendered inside the button
+  assert.equal(btn.children.length, 1);
+  assert.equal(btn.children[0].textContent, "Submit");
+});
+
+test("Button v1.0 still supports legacy label property", () => {
+  const { root } = setup([
+    { id: "btn", component: "Button", label: "Save", action: { event: { name: "save" } } },
+  ]);
+  assert.equal(root.children[0].textContent, "Save");
+});
+
+test("CheckBox v1.0 uses value property instead of checked", () => {
+  const { state, root } = setup([
+    { id: "root", component: "Column", children: ["cb"] },
+    { id: "cb", component: "CheckBox", label: "Enable", value: { "@path": "/form/enabled" } },
+  ], { form: { enabled: true } });
+  const checkbox = root.children[0].children[0].children[0];
+  assert.equal(checkbox.checked, true);
+  checkbox.checked = false;
+  checkbox.listeners.change();
+  assert.equal(state.dataModel.form.enabled, false);
+});
+
+test("Text v1.0 variant adds caption CSS class", () => {
+  const { root } = setup([
+    { id: "t1", component: "Text", text: "Small note", variant: "caption" },
+  ]);
+  assert.equal(root.children[0].className, "a2-text a2-text-caption");
+});
+
+test("TextField v1.0 supports placeholder and variant", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["f"] },
+    { id: "f", component: "TextField", label: "Bio", value: { "@path": "/bio" },
+      placeholder: "Tell us about yourself", variant: "longText" },
+  ], { bio: "" });
+  const input = root.children[0].children[0].children[1];
+  assert.equal(input.tagName, "textarea");
+  assert.equal(input.attributes.placeholder, "Tell us about yourself");
+});
+
+test("Row v1.0 applies justify and align flex properties", () => {
+  const { root } = setup([
+    { id: "root", component: "Row", children: ["a"], justify: "center", align: "stretch" },
+    { id: "a", component: "Text", text: "A" },
+  ]);
+  const row = root.children[0];
+  assert.equal(row.style.justifyContent, "center");
+  assert.equal(row.style.alignItems, "stretch");
+});
+
+test("Column v1.0 applies weight flex property", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["a"], weight: 2 },
+    { id: "a", component: "Text", text: "A" },
+  ]);
+  const col = root.children[0];
+  assert.equal(col.style.flexGrow, "2");
+});
+
+test("Image renders with url, alt, and variant class", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["img"] },
+    { id: "img", component: "Image", url: "https://example.com/a.png", description: "Test", variant: "avatar" },
+  ]);
+  const img = root.children[0].children[0];
+  assert.equal(img.tagName, "img");
+  assert.equal(img.src, "https://example.com/a.png");
+  assert.equal(img.alt, "Test");
+  assert.equal(img.className, "a2-image a2-image-avatar");
+});
+
+test("Divider renders hr for horizontal axis", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["d"] },
+    { id: "d", component: "Divider", axis: "horizontal" },
+  ]);
+  assert.equal(root.children[0].children[0].tagName, "hr");
+});
+
+test("Divider renders div for vertical axis", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["d"] },
+    { id: "d", component: "Divider", axis: "vertical" },
+  ]);
+  const div = root.children[0].children[0];
+  assert.equal(div.tagName, "div");
+  assert.equal(div.className, "a2-divider a2-divider-vertical");
+});
+
+test("List renders ul with direction class", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["lst"] },
+    { id: "lst", component: "List", direction: "horizontal", children: ["a", "b"] },
+    { id: "a", component: "Text", text: "A" },
+    { id: "b", component: "Text", text: "B" },
+  ]);
+  const list = root.children[0].children[0];
+  assert.equal(list.tagName, "ul");
+  assert.equal(list.className, "a2-list a2-list-horizontal");
+  assert.equal(list.children.length, 2);
+});
+
+test("Tabs renders tab bar and panels with first tab active", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["tabs"] },
+    { id: "tabs", component: "Tabs", tabs: [
+      { label: "A", child: "ta" },
+      { label: "B", child: "tb" },
+    ] },
+    { id: "ta", component: "Text", text: "Content A" },
+    { id: "tb", component: "Text", text: "Content B" },
+  ]);
+  const tabsWrap = root.children[0].children[0];
+  assert.equal(tabsWrap.className, "a2-tabs");
+  const tabBar = tabsWrap.children[0];
+  assert.equal(tabBar.className, "a2-tab-bar");
+  assert.equal(tabBar.children.length, 2);
+  assert.equal(tabBar.children[0].className, "a2-tab a2-tab-active");
+  assert.equal(tabBar.children[1].className, "a2-tab");
+  const panels = tabsWrap.children[1];
+  assert.equal(panels.children[0].hidden, false);
+  assert.equal(panels.children[1].hidden, true);
+});
+
+test("ChoicePicker renders options with correct input types", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["cp"] },
+    { id: "cp", component: "ChoicePicker", variant: "mutuallyExclusive",
+      options: [{ value: "a", label: "A" }, { value: "b", label: "B" }],
+      value: ["a"] },
+  ]);
+  const wrap = root.children[0].children[0];
+  assert.equal(wrap.className, "a2-choice");
+  const group = wrap.querySelector ? wrap.querySelector(".a2-choice-group") : wrap.children[0];
+  // Find the inputs in the group
+  const items = group.children;
+  assert.equal(items[0].children[0].type, "radio");
+  assert.equal(items[0].children[0].checked, true);
+  assert.equal(items[1].children[0].checked, false);
+});
+
+test("Slider renders range input with min/max", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["sl"] },
+    { id: "sl", component: "Slider", label: "Volume", min: 0, max: 100, value: 50 },
+  ]);
+  const wrap = root.children[0].children[0];
+  assert.equal(wrap.className, "a2-slider");
+  const input = wrap.children[1];
+  assert.equal(input.type, "range");
+  assert.equal(input.min, "0");
+  assert.equal(input.max, "100");
+  assert.equal(input.value, "50");
+});
+
+test("DateTimeInput renders date input with binding", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["dt"] },
+    { id: "dt", component: "DateTimeInput", label: "Date", value: { "@path": "/date" } },
+  ], { date: "2025-06-15" });
+  const wrap = root.children[0].children[0];
+  assert.equal(wrap.className, "a2-datetime");
+  const input = wrap.children[1];
+  assert.equal(input.type, "date");
+  assert.equal(input.value, "2025-06-15");
+});
+
+test("Card v1.0 renders single child via child property", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["card"] },
+    { id: "card", component: "Card", child: "content" },
+    { id: "content", component: "Text", text: "Inside card" },
+  ]);
+  const card = root.children[0].children[0];
+  assert.equal(card.className, "a2-card-box");
+  assert.equal(card.children.length, 1);
+  assert.equal(card.children[0].textContent, "Inside card");
+});
+
+test("Card legacy mode still works with children and title", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["card"] },
+    { id: "card", component: "Card", title: "My Card", children: ["content"] },
+    { id: "content", component: "Text", text: "Inside card" },
+  ]);
+  const card = root.children[0].children[0];
+  assert.equal(card.children[0].className, "a2-card-title");
+  assert.equal(card.children[0].textContent, "My Card");
+  assert.equal(card.children[1].textContent, "Inside card");
+});
+
+test("safeUrl blocks dangerous URL schemes in media components", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["img"] },
+    { id: "img", component: "Image", url: "javascript:alert(1)" },
+  ]);
+  const img = root.children[0].children[0];
+  assert.equal(img.src, "");
+
+  const { root: root2 } = setup([
+    { id: "root", component: "Column", children: ["img2"] },
+    { id: "img2", component: "Image", url: "https://example.com/safe.png" },
+  ]);
+  const img2 = root2.children[0].children[0];
+  assert.equal(img2.src, "https://example.com/safe.png");
+});
+
+test("List wraps children in li elements for valid HTML", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["lst"] },
+    { id: "lst", component: "List", children: ["a", "b"] },
+    { id: "a", component: "Text", text: "A" },
+    { id: "b", component: "Text", text: "B" },
+  ]);
+  const list = root.children[0].children[0];
+  assert.equal(list.tagName, "ul");
+  assert.equal(list.children.length, 2);
+  assert.equal(list.children[0].tagName, "li");
+  assert.equal(list.children[0].className, "a2-list-item");
+  assert.equal(list.children[1].tagName, "li");
+});
+
+test("Tabs have ARIA tablist semantics", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["tabs"] },
+    { id: "tabs", component: "Tabs", tabs: [
+      { label: "A", child: "ta" },
+      { label: "B", child: "tb" },
+    ] },
+    { id: "ta", component: "Text", text: "A" },
+    { id: "tb", component: "Text", text: "B" },
+  ]);
+  const tabsWrap = root.children[0].children[0];
+  const tabBar = tabsWrap.children[0];
+  assert.equal(tabBar.attributes.role, "tablist");
+  assert.equal(tabBar.children[0].attributes.role, "tab");
+  assert.equal(tabBar.children[0].attributes["aria-selected"], "true");
+  assert.equal(tabBar.children[1].attributes["aria-selected"], "false");
+  const panels = tabsWrap.children[1];
+  assert.equal(panels.children[0].attributes.role, "tabpanel");
+});
+
+test("Modal has dialog ARIA semantics", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["modal"] },
+    { id: "modal", component: "Modal", trigger: "btn", content: "panel" },
+    { id: "btn", component: "Button", label: "Open", action: { event: { name: "x" } } },
+    { id: "panel", component: "Text", text: "Content" },
+  ]);
+  const modalWrap = root.children[0].children[0];
+  const overlay = modalWrap.children[1];
+  const content = overlay.children[0];
+  assert.equal(content.attributes.role, "dialog");
+  assert.equal(content.attributes["aria-modal"], "true");
 });

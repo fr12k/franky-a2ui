@@ -130,3 +130,70 @@ body.a2ui-presenter .a2-card-box { max-width: 100%; }
 .a2-alert-success { --a2-alert-border: #34894d; }
 .a2-alert-warning { --a2-alert-border: #b97811; }
 .a2-alert-error { --a2-alert-border: #d75252; }
+
+/* v1.0 Button variants */
+.a2-button-primary { font-weight: 600; }
+.a2-button-borderless { border: none; background: transparent; }
+
+/* v1.0 Text variant */
+.a2-text-caption { font-size: 0.85em; color: var(--dim, #9a9aa3); }
+
+/* v1.0 Image component */
+.a2-image { max-width: 100%; height: auto; border-radius: 4px; }
+.a2-image-icon { width: 1.5em; height: 1.5em; }
+.a2-image-avatar { width: 2.5em; height: 2.5em; border-radius: 50%; }
+.a2-image-smallFeature { max-width: 200px; }
+.a2-image-mediumFeature { max-width: 400px; }
+.a2-image-largeFeature { max-width: 800px; }
+.a2-image-header { width: 100%; max-height: 200px; object-fit: cover; }
+
+/* v1.0 Icon component */
+.a2-icon { display: inline-block; font-size: 1.2em; line-height: 1; }
+
+/* v1.0 Video component */
+.a2-video { max-width: 100%; border-radius: 4px; }
+
+/* v1.0 AudioPlayer component */
+.a2-audio { max-width: 100%; }
+
+/* v1.0 List component */
+.a2-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.a2-list-horizontal { flex-direction: row; flex-wrap: wrap; gap: 12px; }
+.a2-list-item { list-style: none; }
+
+/* v1.0 Divider component */
+.a2-divider { border: none; border-top: 1px solid var(--border, currentColor); margin: 8px 0; }
+.a2-divider-vertical { width: 1px; height: 100%; min-height: 1em; border: none; border-left: 1px solid var(--border, currentColor); }
+
+/* v1.0 Tabs component */
+.a2-tabs { display: flex; flex-direction: column; gap: 8px; }
+.a2-tab-bar { display: flex; gap: 0; border-bottom: 1px solid var(--border, currentColor); }
+.a2-tab { padding: 6px 14px; border: none; background: transparent; cursor: pointer; font: inherit; color: inherit; border-bottom: 2px solid transparent; }
+.a2-tab-active { border-bottom-color: var(--accent, currentColor); font-weight: 600; }
+.a2-tab-panels { padding: 4px 0; }
+.a2-tab-panel[hidden] { display: none; }
+
+/* v1.0 Modal component */
+.a2-modal-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.a2-modal-overlay[hidden] { display: none; }
+.a2-modal-content { position: relative; background: var(--bg, #1e1f24); border: 1px solid var(--border, currentColor); border-radius: 8px; padding: 24px; max-width: 600px; max-height: 80vh; overflow-y: auto; }
+.a2-modal-close { position: absolute; top: 8px; right: 8px; border: none; background: transparent; font-size: 1.2em; cursor: pointer; color: inherit; }
+
+/* v1.0 ChoicePicker component */
+.a2-choice { display: flex; flex-direction: column; gap: 6px; }
+.a2-choice-label { margin: 0 0 4px; font-weight: 600; }
+.a2-choice-group { display: flex; flex-direction: column; gap: 4px; }
+.a2-choice-chips { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.a2-choice-item { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.a2-choice-chips .a2-choice-item { padding: 4px 12px; border: 1px solid var(--border, currentColor); border-radius: 16px; }
+.a2-choice-search { max-width: 240px; margin-bottom: 4px; }
+
+/* v1.0 Slider component */
+.a2-slider { display: flex; flex-direction: column; gap: 4px; }
+.a2-slider-label { font-weight: 600; }
+.a2-slider-input { width: 100%; accent-color: var(--accent, currentColor); }
+
+/* v1.0 DateTimeInput component */
+.a2-datetime { display: flex; flex-direction: column; gap: 4px; }
+.a2-datetime-label { font-weight: 600; }
+.a2-datetime-input { max-width: 240px; }

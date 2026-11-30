@@ -13,6 +13,9 @@ test "known_components is non-empty and contains all expected names" {
         "TextField",    "CheckBox",    "Card",       "ToolCall",
         "CodeBlock",    "Diff",        "ThinkingBlock", "StreamingText",
         "DataTable",    "Badge",       "Progress",   "Alert",
+        "Image",        "Icon",        "Video",      "AudioPlayer",
+        "List",         "Divider",     "Tabs",       "Modal",
+        "ChoicePicker", "Slider",      "DateTimeInput",
     };
     for (expected) |name| {
         var found = false;
