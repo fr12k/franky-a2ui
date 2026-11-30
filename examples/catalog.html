@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A2UI Component Catalog</title>
+<link rel="stylesheet" href="../src/renderer/a2ui.css">
+<style>
+  :root {
+    --bg: #1e1f24;
+    --panel: #26272d;
+    --border: #3a3b42;
+    --fg: #e6e6e6;
+    --dim: #9a9aa3;
+    --accent: #4f8cf0;
+    --accent-dim: #3a6fc4;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  header {
+    padding: 24px clamp(16px, 4vw, 48px);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { margin: 0 0 4px; font-size: 22px; }
+  header p { margin: 0; color: var(--dim); }
+  header a { color: var(--accent); }
+  main {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+    padding: clamp(16px, 4vw, 48px);
+  }
+  .demo-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .demo-card h2 { margin: 0; font-size: 15px; }
+  .demo-card .desc { color: var(--dim); font-size: 13px; margin: 0; }
+  .demo-card .props { color: var(--dim); font-size: 12px; margin: 0; font-family: ui-monospace, monospace; }
+  .demo-surface {
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    min-height: 40px;
+  }
+  .event-log {
+    font-size: 12px;
+    color: var(--dim);
+    font-family: ui-monospace, monospace;
+    min-height: 18px;
+    white-space: pre-wrap;
+    margin: 0;
+  }
+  /* The renderer's own CSS already styles .a2-column/.a2-card etc.,
+     but we add minimal layout so demo surfaces look right without the
+     chat-host chrome. Additive; do not override asset rules. */
+  .demo-surface .a2-column { padding: 0; border: 0; background: transparent; }
+  .demo-surface .a2-card { padding: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>A2UI Component Catalog</h1>
+  <p>Static showcase of every component in the A2UI catalog, rendered live with the real renderer + CSS. Interactive components are wired up so you can try them. See also the <a href="gallery.html">JSON playground</a>.</p>
+</header>
+<main id="catalog"></main>
+
+<script src="../src/renderer/a2ui-renderer.js"></script>
+<script>
+"use strict";
+// --- Catalog driver -----------------------------------------------------
+// Each demo declares the components to render and (optionally) a starter
+// data model + local model. Interactive demos get an event logger so
+// button clicks / local actions are visible.
+
+const demos = [
+  {
+    name: "Text",
+    desc: "Paragraph of text. Supports literal strings or @path bindings.",
+    props: 'text: string | {"@path":"/..."}',
+    components: [
+      { id: "root", component: "Column", children: ["t1"] },
+      { id: "t1", component: "Text", text: "Hello from the A2UI Text component." }
+    ]
+  },
+  {
+    name: "Button",
+    desc: "Clickable button. Fires an event action back to the host. Try it.",
+    props: 'label, action.event{name,userMessage,context}',
+    components: [
+      { id: "root", component: "Column", children: ["b1"] },
+      { id: "b1", component: "Button", label: "Click me",
+        action: { event: { name: "demo_click", userMessage: "Button was clicked" } } }
+    ]
+  },
+  {
+    name: "Button (local action)",
+    desc: "Button with a local setPath action — updates client-only state, no round trip.",
+    props: 'action.local{operation:"setPath",path:"/local/...",value}',
+    components: [
+      { id: "root", component: "Column", children: ["t", "b"] },
+      { id: "t", component: "Text", text: { "@local": "/local/counter" } },
+      { id: "b", component: "Button", label: "Set to 42",
+        action: { local: { operation: "setPath", path: "/local/counter", value: "42" } } }
+    ],
+    localModel: { local: { counter: "not set yet" } }
+  },
+  {
+    name: "Button (increment)",
+    desc: "Local increment action with min/max bounds. Click to count up.",
+    props: 'action.local{operation:"increment",path,delta,min,max}',
+    components: [
+      { id: "root", component: "Row", children: ["dec", "val", "inc"] },
+      { id: "dec", component: "Button", label: "−",
+        action: { local: { operation: "increment", path: "/local/n", delta: -1, min: 0, max: 10 } } },
+      { id: "val", component: "Text", text: { "@local": "/local/n" } },
+      { id: "inc", component: "Button", label: "+",
+        action: { local: { operation: "increment", path: "/local/n", delta: 1, min: 0, max: 10 } } }
+    ],
+    localModel: { local: { n: 0 } }
+  },
+  {
+    name: "TextField",
+    desc: "Single-line input bound to a model path. Type and watch the echo update.",
+    props: 'label, value: {"@path"|"@local":"/..."}',
+    components: [
+      { id: "root", component: "Column", children: ["f", "echo"] },
+      { id: "f", component: "TextField", label: "Your name", value: { "@local": "/local/name" } },
+      { id: "echo", component: "Text", text: { "@local": "/local/name" } }
+    ],
+    localModel: { local: { name: "" } }
+  },
+  {
+    name: "CheckBox",
+    desc: "Boolean toggle bound to a model path.",
+    props: 'label, checked: {"@path"|"@local":"/..."} | bool',
+    components: [
+      { id: "root", component: "Column", children: ["c", "st"] },
+      { id: "c", component: "CheckBox", label: "Enable feature", checked: { "@local": "/local/on" } },
+      { id: "st", component: "Text", text: { "@local": "/local/on" } }
+    ],
+    localModel: { local: { on: false } }
+  },
+  {
+    name: "Card",
+    desc: "Titled container with optional subtitle; groups child components.",
+    props: 'title?, subtitle?, children[]',
+    components: [
+      { id: "root", component: "Column", children: ["card"] },
+      { id: "card", component: "Card", title: "Server status", subtitle: "us-east-1",
+        children: ["s"] },
+      { id: "s", component: "Text", text: "All systems operational." }
+    ]
+  },
+  {
+    name: "Row / Column",
+    desc: "Layout primitives. Row = horizontal, Column = vertical stack.",
+    props: "children[]",
+    components: [
+      { id: "root", component: "Column", children: ["r"] },
+      { id: "r", component: "Row", children: ["a", "b", "c"] },
+      { id: "a", component: "Text", text: "A" },
+      { id: "b", component: "Text", text: "B" },
+      { id: "c", component: "Text", text: "C" }
+    ]
+  },
+  {
+    name: "Badge",
+    desc: "Small status pill. Tones: neutral, info, success, warning, error.",
+    props: "label, tone?",
+    components: [
+      { id: "root", component: "Row", children: ["n", "i", "s", "w", "e"] },
+      { id: "n", component: "Badge", label: "neutral", tone: "neutral" },
+      { id: "i", component: "Badge", label: "info", tone: "info" },
+      { id: "s", component: "Badge", label: "success", tone: "success" },
+      { id: "w", component: "Badge", label: "warning", tone: "warning" },
+      { id: "e", component: "Badge", label: "error", tone: "error" }
+    ]
+  },
+  {
+    name: "Progress",
+    desc: "Progress bar with label + percentage. Value 0–100 or indeterminate.",
+    props: 'label, value: number | {"@path":"/..."}',
+    components: [
+      { id: "root", component: "Column", children: ["p1", "p2"] },
+      { id: "p1", component: "Progress", label: "Uploading", value: 72 },
+      { id: "p2", component: "Progress", label: "Queued", value: { "@path": "/progress/queued" } }
+    ],
+    dataModel: { progress: { queued: null } }
+  },
+  {
+    name: "Alert",
+    desc: "Inline alert banner. Tones: info, success, warning, error.",
+    props: "text, tone?",
+    components: [
+      { id: "root", component: "Column", children: ["a1", "a2", "a3", "a4"] },
+      { id: "a1", component: "Alert", text: "Configuration saved.", tone: "success" },
+      { id: "a2", component: "Alert", text: "Disk usage above 80%.", tone: "warning" },
+      { id: "a3", component: "Alert", text: "Failed to reach upstream.", tone: "error" },
+      { id: "a4", component: "Alert", text: "Build #482 started.", tone: "info" }
+    ]
+  },
+  {
+    name: "DataTable",
+    desc: "Read-only table bound to rows via @path. Columns declare key/label/align.",
+    props: 'caption, columns[{key,label,align?}], rows:{"@path":"/..."}, emptyText?',
+    components: [
+      { id: "root", component: "Column", children: ["tbl"] },
+      { id: "tbl", component: "DataTable",
+        caption: "Recent deploys",
+        columns: [
+          { key: "env", label: "Env", align: "start" },
+          { key: "version", label: "Version", align: "center" },
+          { key: "status", label: "Status", align: "end" }
+        ],
+        rows: { "@path": "/deploys" },
+        emptyText: "No deploys yet" }
+    ],
+    dataModel: {
+      deploys: [
+        { env: "prod", version: "v1.4.2", status: "ok" },
+        { env: "staging", version: "v1.4.3-rc1", status: "pending" },
+        { env: "dev", version: "v1.4.3-rc2", status: "ok" }
+      ]
+    }
+  },
+  {
+    name: "ToolCall",
+    desc: "Tool-invocation card with status badge, args, and result blocks.",
+    props: "name, status?(running|done|error), args?, result?",
+    components: [
+      { id: "root", component: "Column", children: ["r1", "r2", "r3"] },
+      { id: "r1", component: "ToolCall", name: "bash", status: "running",
+        args: "ls -la /var/log" },
+      { id: "r2", component: "ToolCall", name: "grep", status: "done",
+        args: "pattern: ERROR  path: app.log",
+        result: "12 matches found in app.log" },
+      { id: "r3", component: "ToolCall", name: "web_fetch", status: "error",
+        args: "url: https://example.invalid",
+        result: "fetch failed: ENOTFOUND" }
+    ]
+  },
+  {
+    name: "CodeBlock",
+    desc: "Monospace preformatted code block with optional language tag.",
+    props: "code, lang?",
+    components: [
+      { id: "root", component: "Column", children: ["cb"] },
+      { id: "cb", component: "CodeBlock", lang: "zig",
+        code: "const std = @import(\"std\");\npub fn main() void {\n    std.debug.print(\"hi\\n\", .{});\n}" }
+    ]
+  },
+  {
+    name: "Diff",
+    desc: "Unified-diff view. Adds are green, deletes red, hunk headers muted.",
+    props: "diff, path?",
+    components: [
+      { id: "root", component: "Column", children: ["d"] },
+      { id: "d", component: "Diff", path: "src/main.zig",
+        diff: "--- a/src/main.zig\n+++ b/src/main.zig\n@@ -1,3 +1,4 @@\n const std = @import(\"std\");\n+const a2ui = @import(\"a2ui\");\n pub fn main() void {\n-    std.debug.print(\"hi\\n\", .{});\n+    _ = a2ui;\n }" }
+    ]
+  },
+  {
+    name: "ThinkingBlock",
+    desc: "Collapsible reasoning block. collapsed defaults to true.",
+    props: "text, collapsed?(bool)",
+    components: [
+      { id: "root", component: "Column", children: ["tb"] },
+      { id: "tb", component: "ThinkingBlock", collapsed: false,
+        text: "I should consider whether the user wants a minimal diff or a full rewrite. Given the request to keep it simple, I'll prefer a single focused edit." }
+    ]
+  },
+  {
+    name: "StreamingText",
+    desc: "Text bound to a data path; grown incrementally via appendDataModel. Click the button to stream more.",
+    props: "path (absolute JSON pointer)",
+    components: [
+      { id: "root", component: "Column", children: ["st", "btn"] },
+      { id: "st", component: "StreamingText", path: "/stream/msg" },
+      { id: "btn", component: "Button", label: "Append token",
+        action: { event: { name: "append_token", userMessage: "append a token" } } }
+    ],
+    dataModel: { stream: { msg: "Once upon" } }
+  }
+];
+
+// Describe a local action for the event log so clicks on local-action
+// buttons produce visible feedback (local actions bypass fireAction).
+function describeLocalAction(action, renderer, state) {
+  const op = action.operation;
+  const path = action.path;
+  const cur = renderer.pointerGet(state.localModel, path);
+  const shown = cur == null ? "" : typeof cur === "string" ? JSON.stringify(cur) : String(cur);
+  if (op === "setPath") return "local setPath " + path + " = " + shown;
+  if (op === "increment") {
+    const delta = action.delta === undefined ? 1 : action.delta;
+    const sign = delta >= 0 ? "+" + delta : String(delta);
+    return "local increment " + path + " " + sign + " -> " + shown;
+  }
+  return "local " + op + " " + path + " -> " + shown;
+}
+
+// --- Render every demo --------------------------------------------------
+const catalog = document.getElementById("catalog");
+
+demos.forEach((demo, idx) => {
+  const card = document.createElement("section");
+  card.className = "demo-card";
+  card.innerHTML =
+    '<h2>' + demo.name + '</h2>' +
+    '<p class="desc">' + demo.desc + '</p>' +
+    '<p class="props">' + demo.props + '</p>';
+  const surface = document.createElement("div");
+  surface.className = "demo-surface";
+  card.appendChild(surface);
+  const log = document.createElement("p");
+  log.className = "event-log";
+  card.appendChild(log);
+  catalog.appendChild(card);
+
+  const state = {
+    components: demo.components,
+    dataModel: demo.dataModel || {},
+    localModel: structuredClone(demo.localModel || {})
+  };
+
+  const fireAction = (def) => {
+    const ev = def.action && def.action.event;
+    if (!ev) return;
+    // Special-case the streaming demo: append a token, cycling through
+    // the list with a per-demo counter so each click adds a different word.
+    if (ev.name === "append_token") {
+      const tokens = [" a", " time", " there", " was", " a", " catalog", "."];
+      demo._streamIdx = (demo._streamIdx || 0) % tokens.length;
+      demo._renderer.appendDataModel("/stream/msg", tokens[demo._streamIdx]);
+      demo._streamIdx++;
+      log.textContent = "appendDataModel -> /stream/msg";
+      return;
+    }
+    log.textContent = "event: " + ev.name + (ev.userMessage ? " — " + ev.userMessage : "");
+  };
+
+  const renderer = window.createA2uiRenderer(state, fireAction, {
+    onLocalChange: ({ action }) => {
+      // The renderer only auto-renders when onLocalChange is absent; since
+      // we provide it to log the action, re-render explicitly so bound
+      // @local text/inputs reflect the new value immediately.
+      renderer.renderTree(surface);
+      log.textContent = describeLocalAction(action, renderer, state);
+    }
+  });
+  renderer.renderTree(surface);
+  // Keep a ref so the streaming demo's fireAction can find its renderer.
+  demo._renderer = renderer;
+  demo._log = log;
+});
+</script>
+</body>
+</html>
