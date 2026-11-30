@@ -226,22 +226,74 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
   const alertText = value => typeof value === "string" && value.length <= 512 &&
     nonblankText(value) ? value : "";
 
+  // Apply v1.0 justify/align/weight flex properties to Row/Column elements.
+  function applyFlexProps(el, def) {
+    const justifyMap = {
+      center: "center", end: "flex-end", start: "flex-start",
+      spaceAround: "space-around", spaceBetween: "space-between",
+      spaceEvenly: "space-evenly", stretch: "stretch",
+    };
+    const alignMap = {
+      start: "flex-start", center: "center", end: "flex-end", stretch: "stretch",
+    };
+    if (def.justify && justifyMap[def.justify])
+      el.style.justifyContent = justifyMap[def.justify];
+    if (def.align && alignMap[def.align])
+      el.style.alignItems = alignMap[def.align];
+    if (typeof def.weight === "number" && Number.isFinite(def.weight) && def.weight > 0)
+      el.style.flexGrow = String(def.weight);
+  }
+
+  // Validate URL scheme to prevent javascript: and other dangerous protocols.
+  function safeUrl(url) {
+    if (typeof url !== "string" || url.length === 0) return "";
+    const stripped = url.replace(/^[\s\uFEFF\u00A0]+/, "");
+    if (/^(https?:|data:image\/)/i.test(stripped)) return url;
+    if (/^(\/|\.\.?\/)/i.test(stripped)) return url;
+    if (/^#/i.test(stripped)) return url;
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(stripped)) return url;
+    return "";
+  }
+
+  // v1.0 icon name → Unicode glyph fallback (no external icon font dependency).
+  const iconGlyphs = {
+    accountCircle: "ⓐ", add: "+", arrowBack: "←", arrowForward: "→",
+    attachFile: "Ὄe", calendarToday: "Ὄ5", call: "☎", camera: "὏7",
+    check: "✓", close: "✗", delete: "Ὕ1", download: "⬇",
+    edit: "✎", event: "Ὄ6", error: "⚠", fastForward: "⏩",
+    favorite: "♥", favoriteOff: "♡", folder: "Ὄ1", help: "?",
+    home: "⌂", info: "ℹ", locationOn: "Ὄd", lock: "ὑ2",
+    lockOpen: "ὑ3", mail: "✉", menu: "≡", moreVert: "⋮",
+    moreHoriz: "⋯", notificationsOff: "ὑ5", notifications: "ὑ4",
+    pause: "⎋", payment: "Ὃ3", person: "὆4", phone: "☏",
+    photo: "὏4", play: "▶", print: "⎙", refresh: "↻",
+    rewind: "⏪", search: "ὐd", send: "὎8", settings: "⚙",
+    share: "὎4", shoppingCart: "Ὥ2", skipNext: "⏭", skipPrevious: "⏮",
+    star: "★", starHalf: "★", starOff: "☆", stop: "⏹",
+    upload: "⬆", visibility: "ὄ1", visibilityOff: "ὄ1", volumeDown: "ὐ9",
+    volumeMute: "ὐ7", volumeOff: "ὐ7", volumeUp: "ὐa", warning: "⚠",
+  };
+
   const renderers = {
     Column(def, render) {
       const el = document.createElement("div");
       el.className = "a2-column a2-card";
+      applyFlexProps(el, def);
       for (const kid of boundedChildren(def)) render(kid, el);
       return el;
     },
     Row(def, render) {
       const el = document.createElement("div");
       el.className = "a2-row";
+      applyFlexProps(el, def);
       for (const kid of boundedChildren(def)) render(kid, el);
       return el;
     },
     Text(def) {
       const el = document.createElement("p");
       el.className = "a2-text";
+      const variant = typeof def.variant === "string" ? def.variant : "body";
+      if (variant === "caption") el.className += " a2-text-caption";
       el.textContent = renderDynamic(def.text);
       return el;
     },
@@ -391,10 +443,17 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
       wrap.appendChild(table);
       return wrap;
     },
-    Button(def) {
+    Button(def, render) {
       const el = document.createElement("button");
       el.className = "a2-button";
-      el.textContent = renderDynamic(def.label);
+      const variant = typeof def.variant === "string" ? def.variant : "default";
+      if (variant !== "default") el.className += " a2-button-" + variant;
+      // v1.0: Button uses "child" (ID ref to Text/Icon). Legacy: "label" (string).
+      if (def.child != null && typeof def.child === "string") {
+        if (typeof render === "function") render(def.child, el);
+      } else {
+        el.textContent = renderDynamic(def.label);
+      }
       const renderedGeneration = generation;
       const eventAction = def.action && def.action.event;
       const localAction = def.action && def.action.local;
@@ -415,14 +474,24 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
       const wrap = document.createElement("div");
       wrap.className = "a2-field";
       const label = document.createElement("label");
-      const input = document.createElement("input");
-      input.type = "text";
+      const variant = typeof def.variant === "string" ? def.variant : "shortText";
+      let input;
+      if (variant === "longText") {
+        input = document.createElement("textarea");
+      } else {
+        input = document.createElement("input");
+        input.type = variant === "number" ? "number" : variant === "obscured" ? "password" : "text";
+      }
       input.id = "a2tf-" + def.id;
       input.name = input.id;
       label.htmlFor = input.id;
       const labelText = renderDynamic(def.label);
       label.textContent = labelText;
       if (!labelText) input.setAttribute("aria-label", def.id);
+      if (def.placeholder != null) {
+        const ph = renderDynamic(def.placeholder);
+        if (ph) input.setAttribute("placeholder", ph);
+      }
       const binding = getBinding(def.value);
       if (binding) {
         const cur = readSourceValue(binding.source, binding.path);
@@ -450,7 +519,9 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
       const labelText = renderDynamic(def.label);
       label.textContent = labelText;
       if (!labelText) input.setAttribute("aria-label", def.id);
-      const binding = getBinding(def.checked);
+      // v1.0: uses "value" (DynamicBoolean). Legacy: "checked".
+      const valueDef = def.value != null ? def.value : def.checked;
+      const binding = getBinding(valueDef);
       if (binding) {
         const cur = readSourceValue(binding.source, binding.path);
         input.checked = cur === true;
@@ -460,7 +531,7 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
           pointerSet(model, binding.path, input.checked);
         });
       } else {
-        input.checked = def.checked === true;
+        input.checked = valueDef === true;
       }
       wrap.append(input, label);
       return wrap;
@@ -480,7 +551,12 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
         s.textContent = renderDynamic(def.subtitle);
         el.appendChild(s);
       }
-      for (const kid of boundedChildren(def)) render(kid, el);
+      // v1.0: Card uses "child" (single ID). Legacy: "children" (array).
+      if (def.child != null && typeof def.child === "string") {
+        if (typeof render === "function") render(def.child, el);
+      } else {
+        for (const kid of boundedChildren(def)) render(kid, el);
+      }
       return el;
     },
     // Plan 4.7 franky catalog: tool invocation card.
@@ -577,6 +653,279 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
       body.textContent = renderDynamic(def.text);
       det.append(sum, body);
       return det;
+    },
+    // --- v1.0 catalog components ---
+    Image(def) {
+      const el = document.createElement("img");
+      el.className = "a2-image";
+      const variant = typeof def.variant === "string" ? def.variant : "mediumFeature";
+      el.className += " a2-image-" + variant;
+      el.src = safeUrl(renderDynamic(def.url));
+      if (def.description != null) el.alt = renderDynamic(def.description);
+      const fitMap = { contain: "contain", cover: "cover", fill: "fill", none: "none", scaleDown: "scale-down" };
+      const fit = typeof def.fit === "string" ? def.fit : "fill";
+      if (fitMap[fit] && variant !== "header") el.style.objectFit = fitMap[fit];
+      return el;
+    },
+    Icon(def) {
+      const el = document.createElement("span");
+      el.className = "a2-icon";
+      el.setAttribute("aria-hidden", "true");
+      if (def.name != null) {
+        if (typeof def.name === "string") {
+          el.textContent = iconGlyphs[def.name] || "\u25C6";
+        } else if (typeof def.name === "object" && def.name.svgPath != null) {
+          // svgPath: render inline SVG with the given path data.
+          el.textContent = "◆"; // fallback glyph for custom SVG paths
+        } else {
+          const resolved = renderDynamic(def.name); el.textContent = iconGlyphs[resolved] || "\u25C6";
+        }
+      }
+      return el;
+    },
+    Video(def) {
+      const el = document.createElement("video");
+      el.className = "a2-video";
+      el.controls = true;
+      el.src = safeUrl(renderDynamic(def.url));
+      if (def.posterUrl != null) el.poster = safeUrl(renderDynamic(def.posterUrl));
+      return el;
+    },
+    AudioPlayer(def) {
+      const wrap = document.createElement("div");
+      wrap.className = "a2-audio";
+      const el = document.createElement("audio");
+      el.controls = true;
+      el.src = safeUrl(renderDynamic(def.url));
+      if (def.description != null) el.setAttribute("aria-label", renderDynamic(def.description));
+      wrap.appendChild(el);
+      return wrap;
+    },
+    List(def, render) {
+      const el = document.createElement("ul");
+      el.className = "a2-list";
+      const direction = typeof def.direction === "string" ? def.direction : "vertical";
+      if (direction === "horizontal") el.className += " a2-list-horizontal";
+      const alignMap = { start: "flex-start", center: "center", end: "flex-end", stretch: "stretch" };
+      if (def.align && alignMap[def.align]) el.style.alignItems = alignMap[def.align];
+      for (const kid of boundedChildren(def)) {
+        const li = document.createElement("li");
+        li.className = "a2-list-item";
+        render(kid, li);
+        el.appendChild(li);
+      }
+      return el;
+    },
+    Divider(def) {
+      const axis = typeof def.axis === "string" ? def.axis : "horizontal";
+      if (axis === "vertical") {
+        const el = document.createElement("div");
+        el.className = "a2-divider a2-divider-vertical";
+        return el;
+      }
+      const el = document.createElement("hr");
+      el.className = "a2-divider";
+      return el;
+    },
+    Tabs(def, render) {
+      const wrap = document.createElement("div");
+      wrap.className = "a2-tabs";
+      const tabBar = document.createElement("div");
+      tabBar.className = "a2-tab-bar";
+      tabBar.setAttribute("role", "tablist");
+      const panels = document.createElement("div");
+      panels.className = "a2-tab-panels";
+      const tabs = Array.isArray(def.tabs) ? def.tabs : [];
+      tabs.forEach((tab, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "a2-tab" + (idx === 0 ? " a2-tab-active" : "");
+        btn.type = "button";
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+        btn.textContent = typeof tab.label === "string" ? tab.label : "";
+        btn.addEventListener("click", () => {
+          // Toggle active tab and panel visibility.
+          tabBar.querySelectorAll(".a2-tab").forEach(b => { b.classList.remove("a2-tab-active"); b.setAttribute("aria-selected", "false"); });
+          btn.classList.add("a2-tab-active");
+          btn.setAttribute("aria-selected", "true");
+          panels.querySelectorAll(".a2-tab-panel").forEach(p => p.hidden = true);
+          const panel = panels.children[idx];
+          if (panel) panel.hidden = false;
+        });
+        tabBar.appendChild(btn);
+        const panel = document.createElement("div");
+        panel.className = "a2-tab-panel";
+        panel.setAttribute("role", "tabpanel");
+        panel.hidden = idx !== 0;
+        if (typeof tab.child === "string" && typeof render === "function") render(tab.child, panel);
+        panels.appendChild(panel);
+      });
+      wrap.append(tabBar, panels);
+      return wrap;
+    },
+    Modal(def, render) {
+      const wrap = document.createElement("div");
+      wrap.className = "a2-modal-wrap";
+      const triggerEl = document.createElement("div");
+      triggerEl.className = "a2-modal-trigger";
+      if (typeof def.trigger === "string" && typeof render === "function") render(def.trigger, triggerEl);
+      const overlay = document.createElement("div");
+      overlay.className = "a2-modal-overlay";
+      overlay.hidden = true;
+      const content = document.createElement("div");
+      content.className = "a2-modal-content";
+      content.setAttribute("role", "dialog");
+      content.setAttribute("aria-modal", "true");
+      if (typeof def.content === "string" && typeof render === "function") render(def.content, content);
+      const closeBtn = document.createElement("button");
+      closeBtn.className = "a2-modal-close";
+      closeBtn.type = "button";
+      closeBtn.textContent = "✕";
+      closeBtn.setAttribute("aria-label", "Close");
+      const close = () => { overlay.hidden = true; };
+      closeBtn.addEventListener("click", close);
+      overlay.addEventListener("click", e => { if (e.target === overlay) close(); });
+      triggerEl.addEventListener("click", () => { overlay.hidden = false; });
+      overlay.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+      content.appendChild(closeBtn);
+      overlay.appendChild(content);
+      wrap.append(triggerEl, overlay);
+      return wrap;
+    },
+    ChoicePicker(def) {
+      const wrap = document.createElement("div");
+      wrap.className = "a2-choice";
+      if (def.label != null) {
+        const label = document.createElement("p");
+        label.className = "a2-choice-label";
+        label.textContent = renderDynamic(def.label);
+        wrap.appendChild(label);
+      }
+      const variant = typeof def.variant === "string" ? def.variant : "multipleSelection";
+      const displayStyle = typeof def.displayStyle === "string" ? def.displayStyle : "checkbox";
+      const options = Array.isArray(def.options) ? def.options : [];
+      const valueBinding = getBinding(def.value);
+      let currentValues = [];
+      if (valueBinding) {
+        const raw = readSourceValue(valueBinding.source, valueBinding.path);
+        currentValues = Array.isArray(raw) ? raw : [];
+      } else if (Array.isArray(def.value)) {
+        currentValues = def.value;
+      }
+      const isMulti = variant === "multipleSelection";
+      const group = document.createElement("div");
+      group.className = "a2-choice-group" + (displayStyle === "chips" ? " a2-choice-chips" : "");
+      if (typeof def.filterable === "boolean" && def.filterable) {
+        const search = document.createElement("input");
+        search.type = "text";
+        search.className = "a2-choice-search";
+        search.placeholder = "Filter...";
+        search.addEventListener("input", () => {
+          const filter = search.value.toLowerCase();
+          group.querySelectorAll(".a2-choice-item").forEach((item, i) => {
+            const opt = options[i] || {};
+            const text = String(opt.label || opt.value || "").toLowerCase();
+            item.hidden = !text.includes(filter);
+          });
+        });
+        wrap.appendChild(search);
+      }
+      options.forEach((opt, i) => {
+        const item = document.createElement("label");
+        item.className = "a2-choice-item";
+        const input = document.createElement("input");
+        input.type = isMulti ? "checkbox" : "radio";
+        input.name = "a2cp-" + def.id;
+        input.value = String(opt.value);
+        input.checked = currentValues.includes(opt.value);
+        input.addEventListener("change", () => {
+          if (valueBinding) {
+            const model = valueBinding.source === "@local" ? state.localModel : state.dataModel;
+            if (isMulti) {
+              const existing = Array.isArray(pointerGet(model, valueBinding.path)) ? pointerGet(model, valueBinding.path) : [];
+              const next = input.checked
+                ? [...new Set([...existing, opt.value])]
+                : existing.filter(v => v !== opt.value);
+              if (canSetPointer(model, valueBinding.path)) pointerSet(model, valueBinding.path, next);
+            } else {
+              if (canSetPointer(model, valueBinding.path)) pointerSet(model, valueBinding.path, [opt.value]);
+            }
+          }
+          if (!isMulti) {
+            group.querySelectorAll("input").forEach(inp => { if (inp !== input) inp.checked = false; });
+          }
+        });
+        const span = document.createElement("span");
+        span.textContent = String(opt.label != null ? opt.label : opt.value);
+        item.append(input, span);
+        group.appendChild(item);
+      });
+      wrap.appendChild(group);
+      return wrap;
+    },
+    Slider(def) {
+      const wrap = document.createElement("div");
+      wrap.className = "a2-slider";
+      if (def.label != null) {
+        const label = document.createElement("label");
+        label.className = "a2-slider-label";
+        label.textContent = renderDynamic(def.label);
+        wrap.appendChild(label);
+      }
+      const input = document.createElement("input");
+      input.type = "range";
+      input.className = "a2-slider-input";
+      input.id = "a2sl-" + def.id;
+      const min = typeof def.min === "number" ? def.min : 0;
+      const max = typeof def.max === "number" ? def.max : 100;
+      input.min = String(min);
+      input.max = String(max);
+      if (typeof def.steps === "number" && def.steps > 0) input.step = String((max - min) / def.steps);
+      const valueBinding = getBinding(def.value);
+      if (valueBinding) {
+        const cur = readSourceValue(valueBinding.source, valueBinding.path);
+        input.value = String(typeof cur === "number" ? cur : min);
+        input.addEventListener("input", () => {
+          const model = valueBinding.source === "@local" ? state.localModel : state.dataModel;
+          if (canSetPointer(model, valueBinding.path)) pointerSet(model, valueBinding.path, Number(input.value));
+        });
+      } else if (typeof def.value === "number") {
+        input.value = String(def.value);
+      }
+      wrap.appendChild(input);
+      return wrap;
+    },
+    DateTimeInput(def) {
+      const wrap = document.createElement("div");
+      wrap.className = "a2-datetime";
+      if (def.label != null) {
+        const label = document.createElement("label");
+        label.className = "a2-datetime-label";
+        label.textContent = renderDynamic(def.label);
+        label.htmlFor = "a2dt-" + def.id;
+        wrap.appendChild(label);
+      }
+      const input = document.createElement("input");
+      input.id = "a2dt-" + def.id;
+      const enableDate = def.enableDate !== false;
+      const enableTime = def.enableTime === true;
+      if (enableDate && enableTime) input.type = "datetime-local";
+      else if (enableTime) input.type = "time";
+      else input.type = "date";
+      input.className = "a2-datetime-input";
+      const binding = getBinding(def.value);
+      if (binding) {
+        const cur = readSourceValue(binding.source, binding.path);
+        input.value = cur == null ? "" : String(cur);
+        if (def.min != null) input.min = String(def.min);
+        if (def.max != null) input.max = String(def.max);
+        input.addEventListener("input", () => {
+          const model = binding.source === "@local" ? state.localModel : state.dataModel;
+          if (canSetPointer(model, binding.path)) pointerSet(model, binding.path, input.value);
+        });
+      }
+      wrap.appendChild(input);
+      return wrap;
     },
   };
   function renderTree(surfaceEl) {

@@ -159,3 +159,176 @@ test "known_components includes Alert" {
     }
     try testing.expect(found_alert);
 }
+
+test "known_components includes all v1.0 components" {
+    const v1_components = [_][]const u8{
+        "Image", "Icon", "Video", "AudioPlayer", "List", "Divider",
+        "Tabs", "Modal", "ChoicePicker", "Slider", "DateTimeInput",
+    };
+    for (v1_components) |name| {
+        var found = false;
+        for (a2ui.known_components) |comp| {
+            if (std.mem.eql(u8, comp, name)) { found = true; break; }
+        }
+        if (!found) {
+            std.debug.print("expected v1.0 component '{s}' not in known_components\n", .{name});
+            return error.TestUnexpectedResult;
+        }
+    }
+}
+
+test "Button accepts v1.0 child property" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"root","component":"Column","children":["btn"]},
+        \\{"id":"btn","component":"Button","child":"btnLabel",
+        \\"action": {"event": {"name": "click"}}},
+        \\{"id":"btnLabel","component":"Text","text":"Click me"}]
+    );
+}
+
+test "Button rejects missing child and label" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"btn","component":"Button","action":{"event":{"name":"x"}}}]
+    , "child");
+}
+
+test "CheckBox accepts v1.0 value property" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"c","component":"CheckBox","label":"OK","value":true}]
+    );
+}
+
+test "CheckBox accepts legacy checked property" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"c","component":"CheckBox","label":"OK","checked":true}]
+    );
+}
+
+test "Text variant validates enum" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":"hi","variant":"caption"}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Text","text":"hi","variant":"h1"}]
+    , "variant");
+}
+
+test "TextField validates placeholder and variant" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"f","component":"TextField","label":"Name","value":{"@path":"/n"},"placeholder":"Enter...","variant":"longText"}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"f","component":"TextField","label":"Name","value":{"@path":"/n"},"variant":"bad"}]
+    , "variant");
+}
+
+test "Image validates url and optional props" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"img","component":"Image","url":"https://example.com/a.png","fit":"cover","variant":"avatar"}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"img","component":"Image","fit":"cover"}]
+    , "url");
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"img","component":"Image","url":"x","fit":"bad"}]
+    , "fit");
+}
+
+test "Icon validates name" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"ic","component":"Icon","name":"home"}]
+    );
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"ic","component":"Icon","name":{"svgPath":"M0 0L10 10"}}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"ic","component":"Icon"}]
+    , "name");
+}
+
+test "Divider validates axis enum" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"d","component":"Divider","axis":"vertical"}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"d","component":"Divider","axis":"diagonal"}]
+    , "axis");
+}
+
+test "Tabs validates tabs array" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Tabs","tabs":[{"label":"A","child":"a"},{"label":"B","child":"b"}]},
+        \\{"id":"a","component":"Text","text":"A"},
+        \\{"id":"b","component":"Text","text":"B"}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"t","component":"Tabs"}]
+    , "tabs");
+}
+
+test "Modal validates trigger and content" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"m","component":"Modal","trigger":"btn","content":"panel"},
+        \\{"id":"btn","component":"Button","label":"Open","action":{"event":{"name":"x"}}},
+        \\{"id":"panel","component":"Text","text":"Modal content"}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"m","component":"Modal","trigger":"btn"}]
+    , "content");
+}
+
+test "ChoicePicker validates variant, options, value" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"cp","component":"ChoicePicker","variant":"multipleSelection",
+        \\"options":[{"value":"a","label":"A"},{"value":"b","label":"B"}],"value":["a"]}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"cp","component":"ChoicePicker","options":[],"value":[]}]
+    , "variant");
+}
+
+test "Slider validates max and value" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"s","component":"Slider","min":0,"max":100,"value":50}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"s","component":"Slider","value":50}]
+    , "max");
+}
+
+test "DateTimeInput validates value binding" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    try expectOk(testing.allocator, arena.allocator(),
+        \\[{"id":"dt","component":"DateTimeInput","value":{"@path":"/date"},"enableTime":true}]
+    );
+    try expectErr(testing.allocator, arena.allocator(),
+        \\[{"id":"dt","component":"DateTimeInput"}]
+    , "value");
+}

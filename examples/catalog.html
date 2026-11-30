@@ -97,11 +97,12 @@ const demos = [
   {
     name: "Button",
     desc: "Clickable button. Fires an event action back to the host. Try it.",
-    props: 'label, action.event{name,userMessage,context}',
+    props: 'child (ID), variant?(default|primary|borderless), action.event{name,userMessage,context}',
     components: [
       { id: "root", component: "Column", children: ["b1"] },
-      { id: "b1", component: "Button", label: "Click me",
-        action: { event: { name: "demo_click", userMessage: "Button was clicked" } } }
+      { id: "b1", component: "Button", child: "btnLabel", variant: "primary",
+        action: { event: { name: "demo_click", userMessage: "Button was clicked" } } },
+      { id: "btnLabel", component: "Text", text: "Click me" }
     ]
   },
   {
@@ -144,10 +145,10 @@ const demos = [
   {
     name: "CheckBox",
     desc: "Boolean toggle bound to a model path.",
-    props: 'label, checked: {"@path"|"@local":"/..."} | bool',
+    props: 'label, value: {"@path"|"@local":"/..."} | bool',
     components: [
       { id: "root", component: "Column", children: ["c", "st"] },
-      { id: "c", component: "CheckBox", label: "Enable feature", checked: { "@local": "/local/on" } },
+      { id: "c", component: "CheckBox", label: "Enable feature", value: { "@local": "/local/on" } },
       { id: "st", component: "Text", text: { "@local": "/local/on" } }
     ],
     localModel: { local: { on: false } }
@@ -155,7 +156,7 @@ const demos = [
   {
     name: "Card",
     desc: "Titled container with optional subtitle; groups child components.",
-    props: 'title?, subtitle?, children[]',
+    props: 'child (v1.0, single ID) | title?, subtitle?, children[] (legacy)',
     components: [
       { id: "root", component: "Column", children: ["card"] },
       { id: "card", component: "Card", title: "Server status", subtitle: "us-east-1",
@@ -292,7 +293,132 @@ const demos = [
         action: { event: { name: "append_token", userMessage: "append a token" } } }
     ],
     dataModel: { stream: { msg: "Once upon" } }
+  },
+  {
+    name: "Image",
+    desc: "Display an image with fit and variant options.",
+    props: 'url, description?, fit?(contain|cover|fill|none|scaleDown), variant?(icon|avatar|smallFeature|mediumFeature|largeFeature|header)',
+    components: [
+      { id: "root", component: "Column", children: ["img"] },
+      { id: "img", component: "Image", url: "https://placehold.co/300x200", description: "Placeholder image", fit: "cover", variant: "mediumFeature" }
+    ]
+  },
+  {
+    name: "Icon",
+    desc: "Inline icon from the built-in icon set.",
+    props: 'name (string enum | {svgPath} | @path binding)',
+    components: [
+      { id: "root", component: "Row", children: ["i1", "i2", "i3", "i4"] },
+      { id: "i1", component: "Icon", name: "home" },
+      { id: "i2", component: "Icon", name: "check" },
+      { id: "i3", component: "Icon", name: "warning" },
+      { id: "i4", component: "Icon", name: "star" }
+    ]
+  },
+  {
+    name: "Video",
+    desc: "Video player with optional poster image.",
+    props: 'url, posterUrl?',
+    components: [
+      { id: "root", component: "Column", children: ["vid"] },
+      { id: "vid", component: "Video", url: "https://www.w3schools.com/html/mov_bbb.mp4" }
+    ]
+  },
+  {
+    name: "AudioPlayer",
+    desc: "Audio player with optional description for accessibility.",
+    props: 'url, description?',
+    components: [
+      { id: "root", component: "Column", children: ["aud"] },
+      { id: "aud", component: "AudioPlayer", url: "https://www.w3schools.com/html/horse.mp3", description: "Horse sound effect" }
+    ]
+  },
+  {
+    name: "List",
+    desc: "Semantic list with vertical or horizontal direction.",
+    props: 'children[], direction?(vertical|horizontal), align?',
+    components: [
+      { id: "root", component: "Column", children: ["lst"] },
+      { id: "lst", component: "List", direction: "vertical", children: ["li1", "li2", "li3"] },
+      { id: "li1", component: "Text", text: "First item" },
+      { id: "li2", component: "Text", text: "Second item" },
+      { id: "li3", component: "Text", text: "Third item" }
+    ]
+  },
+  {
+    name: "Divider",
+    desc: "Horizontal or vertical divider line.",
+    props: 'axis?(horizontal|vertical)',
+    components: [
+      { id: "root", component: "Column", children: ["t1", "d1", "t2"] },
+      { id: "t1", component: "Text", text: "Above the divider" },
+      { id: "d1", component: "Divider", axis: "horizontal" },
+      { id: "t2", component: "Text", text: "Below the divider" }
+    ]
+  },
+  {
+    name: "Tabs",
+    desc: "Tabbed panel switcher. Click tabs to switch content.",
+    props: 'tabs[{label, child}]',
+    components: [
+      { id: "root", component: "Column", children: ["tabs"] },
+      { id: "tabs", component: "Tabs", tabs: [
+        { label: "Overview", child: "tabA" },
+        { label: "Details", child: "tabB" }
+      ] },
+      { id: "tabA", component: "Text", text: "Overview content goes here." },
+      { id: "tabB", component: "Text", text: "Details content goes here." }
+    ]
+  },
+  {
+    name: "Modal",
+    desc: "Dialog overlay triggered by a child component. Click to open.",
+    props: 'trigger (ID), content (ID)',
+    components: [
+      { id: "root", component: "Column", children: ["modal"] },
+      { id: "modal", component: "Modal", trigger: "openBtn", content: "modalBody" },
+      { id: "openBtn", component: "Button", label: "Open modal", action: { event: { name: "noop" } } },
+      { id: "modalBody", component: "Column", children: ["modalText"] },
+      { id: "modalText", component: "Text", text: "You are inside the modal dialog." }
+    ]
+  },
+  {
+    name: "ChoicePicker",
+    desc: "Multi-select or radio group with optional search filter.",
+    props: 'variant(multipleSelection|mutuallyExclusive), options[{value,label}], value, displayStyle?, filterable?',
+    components: [
+      { id: "root", component: "Column", children: ["cp"] },
+      { id: "cp", component: "ChoicePicker", variant: "multipleSelection",
+        displayStyle: "checkbox", filterable: true,
+        options: [
+          { value: "js", label: "JavaScript" },
+          { value: "py", label: "Python" },
+          { value: "zig", label: "Zig" },
+          { value: "go", label: "Go" }
+        ],
+        value: ["zig"] }
+    ]
+  },
+  {
+    name: "Slider",
+    desc: "Range slider bound to a value. Drag to change.",
+    props: 'label?, min?, max, value, steps?',
+    components: [
+      { id: "root", component: "Column", children: ["sl"] },
+      { id: "sl", component: "Slider", label: "Volume", min: 0, max: 100, value: 65 }
+    ]
+  },
+  {
+    name: "DateTimeInput",
+    desc: "Date and/or time picker bound to a model path.",
+    props: 'value (@path binding), enableDate?, enableTime?, min?, max?, label?',
+    components: [
+      { id: "root", component: "Column", children: ["dt"] },
+      { id: "dt", component: "DateTimeInput", label: "Event date", value: { "@local": "/local/date" }, enableDate: true, enableTime: false }
+    ],
+    localModel: { local: { date: "2025-06-15" } }
   }
+
 ];
 
 // Describe a local action for the event log so clicks on local-action

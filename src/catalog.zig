@@ -18,10 +18,17 @@ pub const known_components = [_][]const u8{
     "Column", "Row", "Text", "Button", "TextField", "CheckBox",
     "Card", "ToolCall", "CodeBlock", "Diff", "ThinkingBlock",
     "StreamingText", "DataTable", "Badge", "Progress", "Alert",
+    "Image", "Icon", "Video", "AudioPlayer", "List", "Divider",
+    "Tabs", "Modal", "ChoicePicker", "Slider", "DateTimeInput",
 };
 
 fn isKnownComponent(name: []const u8) bool {
     for (known_components) |k| if (std.mem.eql(u8, k, name)) return true;
+    return false;
+}
+
+fn isOneOf(value: []const u8, allowed: []const []const u8) bool {
+    for (allowed) |a| if (std.mem.eql(u8, value, a)) return true;
     return false;
 }
 
@@ -86,10 +93,26 @@ pub fn validateComponents(result_alloc: std.mem.Allocator, scratch: std.mem.Allo
             const t = c.object.get("text") orelse
                 return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Text component requires \"text\"");
             if (try validateDynamicString(result_alloc, t, try std.fmt.allocPrint(scratch, "{s}/text", .{path_prefix}))) |e| return e;
+            if (c.object.get("variant")) |v| {
+                if (v != .string or !isOneOf(v.string, &.{ "caption", "body" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/variant", .{path_prefix}), "Text.variant must be \"caption\" or \"body\"");
+            }
         } else if (std.mem.eql(u8, comp, "Button")) {
-            const t = c.object.get("label") orelse
-                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Button component requires \"label\"");
-            if (try validateDynamicString(result_alloc, t, try std.fmt.allocPrint(scratch, "{s}/label", .{path_prefix}))) |e| return e;
+            // v1.0: Button uses "child" (ID ref to Text/Icon). Legacy "label" accepted.
+            const child_opt = c.object.get("child");
+            const label_opt = c.object.get("label");
+            if (child_opt == null and label_opt == null)
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Button component requires \"child\" (component id) or legacy \"label\"");
+            if (child_opt) |ch| {
+                if (ch != .string or ch.string.len == 0)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/child", .{path_prefix}), "Button.child must be a non-empty component id string");
+            } else if (label_opt) |l| {
+                if (try validateDynamicString(result_alloc, l, try std.fmt.allocPrint(scratch, "{s}/label", .{path_prefix}))) |e| return e;
+            }
+            if (c.object.get("variant")) |v| {
+                if (v != .string or !isOneOf(v.string, &.{ "default", "primary", "borderless" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/variant", .{path_prefix}), "Button.variant must be \"default\", \"primary\", or \"borderless\"");
+            }
             if (c.object.get("action")) |act| {
                 if (act != .object)
                     return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/action", .{path_prefix}), "action must be an object");
@@ -130,21 +153,34 @@ pub fn validateComponents(result_alloc: std.mem.Allocator, scratch: std.mem.Allo
                 return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "TextField component requires \"value\" ({\"@path\": \"/...\"} two-way binding)");
             if (!validEditableBinding(v))
                 return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/value", .{path_prefix}), "TextField.value must be a single-key @path or @local binding with a writable non-root JSON pointer of at most 512 bytes");
+            if (c.object.get("placeholder")) |ph|
+                if (try validateDynamicString(result_alloc, ph, try std.fmt.allocPrint(scratch, "{s}/placeholder", .{path_prefix}))) |e| return e;
+            if (c.object.get("variant")) |va| {
+                if (va != .string or !isOneOf(va.string, &.{ "longText", "number", "shortText", "obscured" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/variant", .{path_prefix}), "TextField.variant must be \"longText\", \"number\", \"shortText\", or \"obscured\"");
+            }
         } else if (std.mem.eql(u8, comp, "CheckBox")) {
             const l = c.object.get("label") orelse
                 return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "CheckBox component requires \"label\"");
             if (try validateDynamicString(result_alloc, l, try std.fmt.allocPrint(scratch, "{s}/label", .{path_prefix}))) |e| return e;
-            const v = c.object.get("checked") orelse
-                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "CheckBox component requires \"checked\" (boolean or {\"@path\": \"/...\"} two-way binding)");
+            // v1.0: uses "value" (DynamicBoolean). Legacy "checked" accepted.
+            const v = c.object.get("value") orelse c.object.get("checked") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "CheckBox component requires \"value\" (boolean or two-way binding) or legacy \"checked\"");
+            const vpath = if (c.object.get("value") != null) "value" else "checked";
             switch (v) {
                 .bool => {},
                 .object => {
                     if (!validEditableBinding(v))
-                        return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/checked", .{path_prefix}), "CheckBox.checked must be a single-key @path or @local binding with a writable non-root JSON pointer (@call is not supported)");
+                        return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/{s}", .{ path_prefix, vpath }), "CheckBox value must be a single-key @path or @local binding with a writable non-root JSON pointer (@call is not supported)");
                 },
-                else => return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/checked", .{path_prefix}), "CheckBox.checked must be a boolean or a {\"@path\": \"/...\"} binding"),
+                else => return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/{s}", .{ path_prefix, vpath }), "CheckBox value must be a boolean or a {\"@path\": \"/...\"} binding"),
             }
         } else if (std.mem.eql(u8, comp, "Card")) {
+            // v1.0: Card uses "child" (single ID). Legacy: "children" + title/subtitle.
+            if (c.object.get("child")) |ch| {
+                if (ch != .string or ch.string.len == 0)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/child", .{path_prefix}), "Card.child must be a non-empty component id string");
+            }
             if (c.object.get("title")) |t|
                 if (try validateDynamicString(result_alloc, t, try std.fmt.allocPrint(scratch, "{s}/title", .{path_prefix}))) |e| return e;
             if (c.object.get("subtitle")) |t|
@@ -198,6 +234,179 @@ pub fn validateComponents(result_alloc: std.mem.Allocator, scratch: std.mem.Allo
                 return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "StreamingText component requires \"path\" (a data-model JSON pointer the renderer binds to)");
             if (p != .string or p.string.len == 0 or p.string[0] != '/')
                 return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/path", .{path_prefix}), "StreamingText.path must be an absolute JSON pointer (\"/...\")");
+        } else if (std.mem.eql(u8, comp, "Row") or std.mem.eql(u8, comp, "Column")) {
+            if (c.object.get("justify")) |j| {
+                if (j != .string or !isOneOf(j.string, &.{ "center", "end", "spaceAround", "spaceBetween", "spaceEvenly", "start", "stretch" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/justify", .{path_prefix}), "Row/Column.justify must be one of: center, end, spaceAround, spaceBetween, spaceEvenly, start, stretch");
+            }
+            if (c.object.get("align")) |a| {
+                if (a != .string or !isOneOf(a.string, &.{ "start", "center", "end", "stretch" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/align", .{path_prefix}), "Row/Column.align must be one of: start, center, end, stretch");
+            }
+            if (c.object.get("weight")) |w| {
+                if (w != .integer and w != .float and w != .number_string)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/weight", .{path_prefix}), "Row/Column.weight must be a number");
+            }
+        } else if (std.mem.eql(u8, comp, "Image")) {
+            const url = c.object.get("url") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Image component requires \"url\"");
+            if (try validateDynamicString(result_alloc, url, try std.fmt.allocPrint(scratch, "{s}/url", .{path_prefix}))) |e| return e;
+            if (c.object.get("description")) |d|
+                if (try validateDynamicString(result_alloc, d, try std.fmt.allocPrint(scratch, "{s}/description", .{path_prefix}))) |e| return e;
+            if (c.object.get("fit")) |f| {
+                if (f != .string or !isOneOf(f.string, &.{ "contain", "cover", "fill", "none", "scaleDown" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/fit", .{path_prefix}), "Image.fit must be one of: contain, cover, fill, none, scaleDown");
+            }
+            if (c.object.get("variant")) |va| {
+                if (va != .string or !isOneOf(va.string, &.{ "icon", "avatar", "smallFeature", "mediumFeature", "largeFeature", "header" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/variant", .{path_prefix}), "Image.variant must be one of: icon, avatar, smallFeature, mediumFeature, largeFeature, header");
+            }
+        } else if (std.mem.eql(u8, comp, "Icon")) {
+            const name = c.object.get("name") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Icon component requires \"name\"");
+            // name can be: string (icon enum), {svgPath: string}, or DataBinding
+            switch (name) {
+                .string => {},
+                .object => {
+                    if (name.object.get("svgPath") != null) {
+                        if (name.object.get("svgPath").? != .string)
+                            return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/name/svgPath", .{path_prefix}), "Icon.name.svgPath must be a string");
+                    } else if (name.object.get("@path") != null) {
+                        if (!validSingleBinding(name))
+                            return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/name", .{path_prefix}), "Icon.name binding must be a single-key {\"@path\": \"/...\"}");
+                    } else
+                        return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/name", .{path_prefix}), "Icon.name must be a string, {svgPath: ...}, or {\"@path\": \"/...\"}");
+                },
+                else => return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/name", .{path_prefix}), "Icon.name must be a string or object"),
+            }
+        } else if (std.mem.eql(u8, comp, "Video")) {
+            const url = c.object.get("url") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Video component requires \"url\"");
+            if (try validateDynamicString(result_alloc, url, try std.fmt.allocPrint(scratch, "{s}/url", .{path_prefix}))) |e| return e;
+            if (c.object.get("posterUrl")) |p|
+                if (try validateDynamicString(result_alloc, p, try std.fmt.allocPrint(scratch, "{s}/posterUrl", .{path_prefix}))) |e| return e;
+        } else if (std.mem.eql(u8, comp, "AudioPlayer")) {
+            const url = c.object.get("url") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "AudioPlayer component requires \"url\"");
+            if (try validateDynamicString(result_alloc, url, try std.fmt.allocPrint(scratch, "{s}/url", .{path_prefix}))) |e| return e;
+            if (c.object.get("description")) |d|
+                if (try validateDynamicString(result_alloc, d, try std.fmt.allocPrint(scratch, "{s}/description", .{path_prefix}))) |e| return e;
+        } else if (std.mem.eql(u8, comp, "List")) {
+            if (c.object.get("direction")) |d| {
+                if (d != .string or !isOneOf(d.string, &.{ "vertical", "horizontal" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/direction", .{path_prefix}), "List.direction must be \"vertical\" or \"horizontal\"");
+            }
+            if (c.object.get("align")) |a| {
+                if (a != .string or !isOneOf(a.string, &.{ "start", "center", "end", "stretch" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/align", .{path_prefix}), "List.align must be one of: start, center, end, stretch");
+            }
+        } else if (std.mem.eql(u8, comp, "Divider")) {
+            if (c.object.get("axis")) |a| {
+                if (a != .string or !isOneOf(a.string, &.{ "horizontal", "vertical" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/axis", .{path_prefix}), "Divider.axis must be \"horizontal\" or \"vertical\"");
+            }
+        } else if (std.mem.eql(u8, comp, "Tabs")) {
+            const tabs = c.object.get("tabs") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Tabs component requires \"tabs\" array");
+            if (tabs != .array)
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/tabs", .{path_prefix}), "Tabs.tabs must be an array");
+            for (tabs.array.items, 0..) |tab, ti| {
+                if (tab != .object)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/tabs/{d}", .{ path_prefix, ti }), "each tab must be an object");
+                const label = tab.object.get("label") orelse
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/tabs/{d}/label", .{ path_prefix, ti }), "tab requires \"label\"");
+                if (label != .string)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/tabs/{d}/label", .{ path_prefix, ti }), "tab.label must be a string");
+                const child = tab.object.get("child") orelse
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/tabs/{d}/child", .{ path_prefix, ti }), "tab requires \"child\" (component id)");
+                if (child != .string or child.string.len == 0)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/tabs/{d}/child", .{ path_prefix, ti }), "tab.child must be a non-empty component id string");
+            }
+        } else if (std.mem.eql(u8, comp, "Modal")) {
+            const trigger = c.object.get("trigger") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Modal component requires \"trigger\" (component id)");
+            if (trigger != .string or trigger.string.len == 0)
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/trigger", .{path_prefix}), "Modal.trigger must be a non-empty component id string");
+            const content = c.object.get("content") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Modal component requires \"content\" (component id)");
+            if (content != .string or content.string.len == 0)
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/content", .{path_prefix}), "Modal.content must be a non-empty component id string");
+        } else if (std.mem.eql(u8, comp, "ChoicePicker")) {
+            const variant = c.object.get("variant") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "ChoicePicker component requires \"variant\" (\"multipleSelection\" or \"mutuallyExclusive\")");
+            if (variant != .string or !isOneOf(variant.string, &.{ "multipleSelection", "mutuallyExclusive" }))
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/variant", .{path_prefix}), "ChoicePicker.variant must be \"multipleSelection\" or \"mutuallyExclusive\"");
+            const options = c.object.get("options") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "ChoicePicker component requires \"options\" array");
+            if (options != .array)
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/options", .{path_prefix}), "ChoicePicker.options must be an array");
+            for (options.array.items, 0..) |opt, oi| {
+                if (opt != .object)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/options/{d}", .{ path_prefix, oi }), "each option must be an object");
+                if (opt.object.get("value") == null or opt.object.get("value").? != .string)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/options/{d}/value", .{ path_prefix, oi }), "option requires \"value\" string");
+            }
+            const value = c.object.get("value") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "ChoicePicker component requires \"value\"");
+            // value: DynamicStringList — array of strings or binding
+            switch (value) {
+                .array => {},
+                .object => if (!validSingleBinding(value))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/value", .{path_prefix}), "ChoicePicker.value must be an array of strings or a single @path/@local binding"),
+                else => return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/value", .{path_prefix}), "ChoicePicker.value must be an array of strings or a binding"),
+            }
+            if (c.object.get("displayStyle")) |ds| {
+                if (ds != .string or !isOneOf(ds.string, &.{ "checkbox", "chips" }))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/displayStyle", .{path_prefix}), "ChoicePicker.displayStyle must be \"checkbox\" or \"chips\"");
+            }
+            if (c.object.get("filterable")) |f| {
+                if (f != .bool)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/filterable", .{path_prefix}), "ChoicePicker.filterable must be a boolean");
+            }
+        } else if (std.mem.eql(u8, comp, "Slider")) {
+            const max = c.object.get("max") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Slider component requires \"max\" (number)");
+            if (max != .integer and max != .float and max != .number_string)
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/max", .{path_prefix}), "Slider.max must be a number");
+            const value = c.object.get("value") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "Slider component requires \"value\"");
+            switch (value) {
+                .integer, .float, .number_string => {},
+                .object => if (!validEditableBinding(value))
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/value", .{path_prefix}), "Slider.value must be a number or a single @path/@local binding"),
+                else => return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/value", .{path_prefix}), "Slider.value must be a number or a binding"),
+            }
+            if (c.object.get("min")) |min| {
+                if (min != .integer and min != .float and min != .number_string)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/min", .{path_prefix}), "Slider.min must be a number");
+            }
+            if (c.object.get("steps")) |s| {
+                if (s != .integer)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/steps", .{path_prefix}), "Slider.steps must be an integer");
+            }
+        } else if (std.mem.eql(u8, comp, "DateTimeInput")) {
+            const value = c.object.get("value") orelse
+                return try validationError(result_alloc, "VALIDATION_FAILED", path_prefix, "DateTimeInput component requires \"value\"");
+            if (!validEditableBinding(value))
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/value", .{path_prefix}), "DateTimeInput.value must be a single-key @path or @local binding");
+            if (c.object.get("enableDate")) |ed| {
+                if (ed != .bool)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/enableDate", .{path_prefix}), "DateTimeInput.enableDate must be a boolean");
+            }
+            if (c.object.get("enableTime")) |et| {
+                if (et != .bool)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/enableTime", .{path_prefix}), "DateTimeInput.enableTime must be a boolean");
+            }
+            if (c.object.get("label")) |l|
+                if (try validateDynamicString(result_alloc, l, try std.fmt.allocPrint(scratch, "{s}/label", .{path_prefix}))) |e| return e;
+            if (c.object.get("min")) |m| {
+                if (m != .string)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/min", .{path_prefix}), "DateTimeInput.min must be a string (ISO 8601 date/time)");
+            }
+            if (c.object.get("max")) |m| {
+                if (m != .string)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/max", .{path_prefix}), "DateTimeInput.max must be a string (ISO 8601 date/time)");
+            }
         }
     }
     return null;
