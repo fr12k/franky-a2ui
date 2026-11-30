@@ -185,6 +185,7 @@ body.a2ui-presenter .a2-card-box { max-width: 100%; }
 .a2-choice-group { display: flex; flex-direction: column; gap: 4px; }
 .a2-choice-chips { flex-direction: row; flex-wrap: wrap; gap: 8px; }
 .a2-choice-item { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.a2-choice-item[hidden] { display: none; }
 .a2-choice-chips .a2-choice-item { padding: 4px 12px; border: 1px solid var(--border, currentColor); border-radius: 16px; }
 .a2-choice-search { max-width: 240px; margin-bottom: 4px; }
 
@@ -197,3 +198,16 @@ body.a2ui-presenter .a2-card-box { max-width: 100%; }
 .a2-datetime { display: flex; flex-direction: column; gap: 4px; }
 .a2-datetime-label { font-weight: 600; }
 .a2-datetime-input { max-width: 240px; }
+
+/* Phase 5: @checks error display */
+.a2-checks-errors {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-left: 3px solid #d75252;
+  border-radius: 3px;
+  background: color-mix(in srgb, #d75252 8%, transparent);
+  color: inherit;
+  font-size: 0.85em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
