@@ -173,6 +173,13 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
     not(args) {
       return { valid: !toBool(evaluateFunctionCall(args?.value)) };
     },
+    openUrl(args) {
+      if (typeof args?.url === "string") {
+        try { if (typeof window !== "undefined" && window.open) window.open(args.url, "_blank", "noopener"); }
+        catch {}
+      }
+      return null;
+    },
   };
   function toBool(v) {
     if (v == null) return false;
@@ -186,6 +193,62 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
     const fn = basicFunctions[name];
     if (!fn) return null;
     try { return fn(fc.args); } catch { return null; }
+  }
+
+  // Evaluate all @checks on a component. Returns {valid: bool, messages: string[]}.
+  function evaluateChecks(def) {
+    const checks = Array.isArray(def["@checks"]) ? def["@checks"] : [];
+    const messages = [];
+    let allValid = true;
+    for (const check of checks) {
+      if (!isObject(check) || !isObject(check.condition)) continue;
+      const cond = check.condition;
+      let result = null;
+      if (cond["@call"]) {
+        result = evaluateFunctionCall(cond);
+      } else if (cond["@path"] || cond["@local"]) {
+        const binding = getBinding(cond);
+        if (binding) result = readSourceValue(binding.source, binding.path);
+      }
+      const isValid = toBool(result);
+      if (!isValid) {
+        allValid = false;
+        if (typeof check.message === "string") messages.push(check.message);
+      }
+    }
+    return { valid: allValid, messages };
+  }
+
+  // Display check error messages in an error element below the component.
+  function createCheckErrorElement(def) {
+    const el = document.createElement("div");
+    el.className = "a2-checks-errors";
+    el.setAttribute("role", "alert");
+    el.dataset.componentId = def.id;
+    el.style.display = "none";
+    return el;
+  }
+
+  function updateCheckErrors(def, errorEl) {
+    const result = evaluateChecks(def);
+    if (result.valid) {
+      errorEl.style.display = "none";
+      errorEl.textContent = "";
+    } else {
+      errorEl.style.display = "";
+      errorEl.textContent = result.messages.join("\n");
+    }
+    return result.valid;
+  }
+
+  // Apply @accessibility attributes to a rendered DOM element.
+  function applyAccessibility(el, def) {
+    if (!isObject(def["@accessibility"])) return;
+    const a11y = def["@accessibility"];
+    if (a11y.label != null) el.setAttribute("aria-label", renderDynamic(a11y.label));
+    if (a11y.description != null) el.setAttribute("aria-description", renderDynamic(a11y.description));
+    if (typeof a11y.live === "string") el.setAttribute("aria-live", a11y.live);
+    if (a11y.hidden === true) el.setAttribute("aria-hidden", "true");
   }
 
   function resolveDynamic(v, read = readSourceValue) {
@@ -394,6 +457,7 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
       const variant = typeof def.variant === "string" ? def.variant : "body";
       if (variant === "caption") el.className += " a2-text-caption";
       el.textContent = renderDynamic(def.text);
+      applyAccessibility(el, def);
       return el;
     },
     Badge(def) {
@@ -557,8 +621,16 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
       const eventAction = def.action && def.action.event;
       const localAction = def.action && def.action.local;
       const functionAction = def.action && def.action.functionCall;
+      const hasChecks = Array.isArray(def["@checks"]);
+      // @accessibility
+      applyAccessibility(el, def);
       el.addEventListener("click", () => {
         if (renderedGeneration !== generation) return;
+        // Evaluate @checks before dispatching action; block if any fail
+        if (hasChecks) {
+          const result = evaluateChecks(def);
+          if (!result.valid) return; // checks failed, do not fire action
+        }
         if (localAction) {
           if (surfaceRoot && applyLocalAction(localAction)) {
             if (typeof options.onLocalChange === "function") options.onLocalChange({ action: localAction, state });
@@ -597,6 +669,8 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
         if (ph) input.setAttribute("placeholder", ph);
       }
       const binding = getBinding(def.value);
+      // @checks error display element (created before input listener so it's in scope)
+      const checkErrorEl = Array.isArray(def["@checks"]) ? createCheckErrorElement(def) : null;
       if (binding) {
         const cur = readSourceValue(binding.source, binding.path);
         input.value = cur == null ? "" : String(cur);
@@ -606,9 +680,14 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
           const model = binding.source === "@local" ? state.localModel : state.dataModel;
           if (!canSetPointer(model, binding.path)) return;
           pointerSet(model, binding.path, input.value);
+          // Evaluate @checks on input if present
+          if (checkErrorEl) updateCheckErrors(def, checkErrorEl);
         });
       }
+      // @accessibility
+      applyAccessibility(input, def);
       wrap.append(label, input);
+      if (checkErrorEl) wrap.appendChild(checkErrorEl);
       return wrap;
     },
     CheckBox(def) {

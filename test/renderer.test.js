@@ -785,3 +785,52 @@ test("action.functionCall executes on click without error", () => {
   const btn = root.children[0].children[0];
   assert.doesNotThrow(() => btn.click());
 });
+
+test("@checks: TextField renders error element when checks present", () => {
+  const state = { components: [
+    { id: "root", component: "Column", children: ["tf"] },
+    { id: "tf", component: "TextField", label: "Email", value: { "@local": "/local/email" },
+      "@checks": [
+        { condition: { "@call": "required", args: { value: { "@path": "/local/email" } } }, message: "Email is required" }
+      ]
+    },
+  ], dataModel: {}, localModel: { local: { email: "" } } };
+  const renderer = createRenderer(state, () => {});
+  const root = new Element("div");
+  renderer.renderTree(root);
+  const field = root.children[0].children[0];
+  // The error element should exist as a child with a2-checks-errors class
+  const errorEls = (field.children || []).filter(c => c.className && c.className.includes("a2-checks-errors"));
+  assert.ok(errorEls.length > 0, "error element should exist when @checks present");
+});
+
+test("@checks: Button blocks action when checks fail", () => {
+  let actionFired = false;
+  const state = { components: [
+    { id: "root", component: "Column", children: ["btn"] },
+    { id: "btn", component: "Button", child: "lbl",
+      action: { event: { name: "submit" } },
+      "@checks": [
+        { condition: { "@call": "required", args: { value: { "@path": "/field" } } }, message: "Required" }
+      ]
+    },
+    { id: "lbl", component: "Text", text: "Submit" },
+  ], dataModel: { field: "" }, localModel: {} };
+  const renderer = createRenderer(state, () => { actionFired = true; });
+  const root = new Element("div");
+  renderer.renderTree(root);
+  const btn = root.children[0].children[0];
+  btn.click();
+  // Action should NOT fire because /field is empty (required check fails)
+  assert.equal(actionFired, false);
+});
+
+test("@accessibility: Text component gets ARIA attributes", () => {
+  const { root } = setup([
+    { id: "root", component: "Text", text: "Hello",
+      "@accessibility": { label: "Greeting", live: "polite" } },
+  ], {});
+  const el = root.children[0];
+  assert.equal(el.attributes["aria-label"], "Greeting");
+  assert.equal(el.attributes["aria-live"], "polite");
+});

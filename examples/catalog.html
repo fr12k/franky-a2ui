@@ -420,7 +420,7 @@ const demos = [
   },
   {
     name: "@checks (TextField)",
-    desc: "Renderer-side validation checks. TextField with required + email checks. Type an invalid email to see the condition evaluate.",
+    desc: "Renderer-side validation checks. TextField with required + email checks. Type an invalid email then tab away to see the error message appear.",
     props: '@checks[{condition:{@call,args},message?}] on checkable components',
     components: [
       { id: "root", component: "Column", children: ["email", "status"] },
@@ -436,7 +436,7 @@ const demos = [
   },
   {
     name: "@checks (Button)",
-    desc: "Button with a @checks condition (AND of two required fields). The checks validate structure; click to fire the event.",
+    desc: "Button with @checks (AND of two required fields). Clicking Submit while fields are empty is blocked — fill both to enable the action.",
     props: '@checks on Button: condition with @call and/or/not logic',
     components: [
       { id: "root", component: "Column", children: ["terms", "contact", "submit"] },
@@ -470,7 +470,7 @@ const demos = [
   },
   {
     name: "@metadata & @accessibility",
-    desc: "Component with @metadata.extensions (vendor metadata) and @accessibility attributes (screen reader support).",
+    desc: "@accessibility sets ARIA attributes (aria-label, aria-live) on the DOM element for screen readers. @metadata.extensions carries invisible vendor metadata — inspect the element with DevTools to see the ARIA attributes.",
     props: '@metadata{extensions:{key:val}}, @accessibility{label?,description?,live?,hidden?}',
     components: [
       { id: "root", component: "Column", children: ["a11y"] },
@@ -492,7 +492,7 @@ const demos = [
   },
   {
     name: "action.functionCall",
-    desc: "Button with a functionCall action (openUrl). Clicking evaluates the function locally — no event round trip.",
+    desc: "Button with a functionCall action (openUrl). Clicking opens the URL in a new browser tab — no event round trip to the host.",
     props: 'action.functionCall{@call,args,catalogId?}',
     components: [
       { id: "root", component: "Column", children: ["btn"] },
