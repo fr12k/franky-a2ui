@@ -742,3 +742,46 @@ test("Modal has dialog ARIA semantics", () => {
   assert.equal(content.attributes.role, "dialog");
   assert.equal(content.attributes["aria-modal"], "true");
 });
+
+// --- Phase 5 tests ---
+
+test("@call function binding resolves formatString", () => {
+  const { root } = setup([
+    { id: "root", component: "Text", text: { "@call": "formatString", args: { value: "Hello ${/name}" } } },
+  ], { name: "World" });
+  assert.equal(root.children[0].textContent, "Hello World");
+});
+
+test("@call function binding resolves pluralize", () => {
+  const { root } = setup([
+    { id: "root", component: "Text", text: { "@call": "pluralize", args: { value: 1, one: "item", other: "items" } } },
+  ], { count: 1 });
+  assert.equal(root.children[0].textContent, "item");
+});
+
+test("@call function binding resolves formatNumber", () => {
+  const { root } = setup([
+    { id: "root", component: "Text", text: { "@call": "formatNumber", args: { value: 1234.567, decimals: 2 } } },
+  ], {});
+  assert.equal(root.children[0].textContent, "1234.57");
+});
+
+test("template ChildList expands from data model", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: [{ componentId: "item", path: "/items" }] },
+    { id: "item", component: "Text", text: "template" },
+  ], { items: [{}, {}, {}] });
+  const col = root.children[0];
+  // Should render 3 child items from the data model list
+  assert.equal(col.children.length, 3);
+});
+
+test("action.functionCall executes on click without error", () => {
+  const { root } = setup([
+    { id: "root", component: "Column", children: ["btn"] },
+    { id: "btn", component: "Button", child: "lbl", action: { functionCall: { "@call": "openUrl", args: { url: "https://example.com" } } } },
+    { id: "lbl", component: "Text", text: "Go" },
+  ], {});
+  const btn = root.children[0].children[0];
+  assert.doesNotThrow(() => btn.click());
+});

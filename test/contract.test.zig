@@ -228,10 +228,47 @@ test "validateDynamicString accepts strings and bindings, rejects over-limit" {
         return error.TestUnexpectedResult;
     }
 
+    // @call function binding accepted (Phase 5).
+    var p3 = try std.json.parseFromSlice(std.json.Value, s, "{\"@call\":\"formatString\",\"args\":{\"value\":\"hi\"}}", .{});
+    defer p3.deinit();
+    if (try a2ui.validateDynamicString(a, p3.value, "/text")) |e| {
+        a.free(e);
+        return error.TestUnexpectedResult;
+    }
+
     // Over-limit string rejected.
     const long: [16385]u8 = @splat('x');
     const v: std.json.Value = .{ .string = &long };
     const err = (try a2ui.validateDynamicString(a, v, "/text")) orelse return error.TestUnexpectedResult;
     defer a.free(err);
     try testing.expect(std.mem.indexOf(u8, err, "16384") != null);
+}
+
+test "Phase 5 exports are present" {
+    try testing.expect(a2ui.known_functions.len > 0);
+    try testing.expect(a2ui.checkable_components.len > 0);
+    // Compile-time check: the functions exist and are callable.
+    const a = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const s = arena.allocator();
+    var p = try std.json.parseFromSlice(std.json.Value, s, "{\"@call\":\"pingAgent\"}", .{});
+    defer p.deinit();
+    if (try a2ui.validateFunctionCall(a, p.value, "/test")) |e| a.free(e);
+    var checks_p = try std.json.parseFromSlice(std.json.Value, s, "[]", .{});
+    defer checks_p.deinit();
+    if (try a2ui.validateChecks(a, checks_p.value, "/test")) |e| a.free(e);
+    if (try a2ui.validateMetadata(a, .{ .object = .{} }, "/test")) |e| a.free(e);
+    if (try a2ui.validateAccessibility(a, .{ .object = .{} }, "/test")) |e| a.free(e);
+    try testing.expect(a2ui.isValidUAX31("valid"));
+}
+
+test "isValidUAX31 accepts and rejects correctly" {
+    try testing.expect(a2ui.isValidUAX31("valid_name"));
+    try testing.expect(a2ui.isValidUAX31("_internal"));
+    try testing.expect(a2ui.isValidUAX31("camelCase"));
+    try testing.expect(!a2ui.isValidUAX31(""));
+    try testing.expect(!a2ui.isValidUAX31("1starts_with_digit"));
+    try testing.expect(!a2ui.isValidUAX31("has-dash"));
+    try testing.expect(!a2ui.isValidUAX31("has space"));
 }

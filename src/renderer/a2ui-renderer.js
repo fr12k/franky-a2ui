@@ -110,11 +110,96 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
     if (source === "@local") return pointerGet(state.localModel, path);
     return undefined;
   }
+  // --- Built-in function evaluators (Phase 5) ---
+  const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const basicFunctions = {
+    required(args) {
+      const v = resolveDynamic(args?.value);
+      return { valid: v !== "" && v != null && (!Array.isArray(v) || v.length > 0) };
+    },
+    regex(args) {
+      const v = String(resolveDynamic(args?.value) ?? "");
+      try { return { valid: new RegExp(args?.pattern).test(v) }; }
+      catch { return { valid: false }; }
+    },
+    length(args) {
+      const v = resolveDynamic(args?.value);
+      const len = Array.isArray(v) ? v.length : String(v ?? "").length;
+      if (args?.min != null && len < args.min) return { valid: false };
+      if (args?.max != null && len > args.max) return { valid: false };
+      return { valid: true };
+    },
+    numeric(args) {
+      const v = Number(resolveDynamic(args?.value));
+      if (!Number.isFinite(v)) return { valid: false };
+      if (args?.min != null && v < args.min) return { valid: false };
+      if (args?.max != null && v > args.max) return { valid: false };
+      return { valid: true };
+    },
+    email(args) {
+      return { valid: emailRe.test(String(resolveDynamic(args?.value) ?? "")) };
+    },
+    formatString(args) {
+      const tmpl = String(args?.value ?? "");
+      return tmpl.replace(/\$\{([^}]+)\}/g, (_, p) => String(resolveDynamic({ "@path": p }) ?? ""));
+    },
+    formatNumber(args) {
+      const v = Number(resolveDynamic(args?.value));
+      const d = args?.decimals ?? 0;
+      if (!Number.isFinite(v)) return "";
+      return args?.grouping ? v.toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d }) : v.toFixed(d);
+    },
+    formatCurrency(args) {
+      const v = Number(resolveDynamic(args?.value));
+      if (!Number.isFinite(v)) return "";
+      try { return v.toLocaleString("en", { style: "currency", currency: args?.currency }); }
+      catch { return String(v); }
+    },
+    formatDate(args) {
+      return String(resolveDynamic(args?.value) ?? "");
+    },
+    pluralize(args) {
+      const n = Number(resolveDynamic(args?.value));
+      return n === 1 ? args?.one : args?.other;
+    },
+    and(args) {
+      const vs = Array.isArray(args?.values) ? args.values : [];
+      return { valid: vs.every(c => toBool(evaluateFunctionCall(c))) };
+    },
+    or(args) {
+      const vs = Array.isArray(args?.values) ? args.values : [];
+      return { valid: vs.some(c => toBool(evaluateFunctionCall(c))) };
+    },
+    not(args) {
+      return { valid: !toBool(evaluateFunctionCall(args?.value)) };
+    },
+  };
+  function toBool(v) {
+    if (v == null) return false;
+    if (typeof v === "boolean") return v;
+    if (typeof v === "object" && "valid" in v) return !!v.valid;
+    return !!v;
+  }
+  function evaluateFunctionCall(fc) {
+    if (!isObject(fc) || typeof fc["@call"] !== "string") return null;
+    const name = fc["@call"];
+    const fn = basicFunctions[name];
+    if (!fn) return null;
+    try { return fn(fc.args); } catch { return null; }
+  }
+
   function resolveDynamic(v, read = readSourceValue) {
     if (v == null) return "";
     if (typeof v === "string") return v;
     if (typeof v === "object") {
       const keys = Object.keys(v);
+      // @call function binding (Phase 5)
+      if (keys.length >= 1 && keys.includes("@call") && typeof v["@call"] === "string") {
+        const result = evaluateFunctionCall(v);
+        if (result == null) return "";
+        if (typeof result === "object" && "valid" in result) return String(result.valid);
+        return String(result);
+      }
       if (keys.length === 1 && (keys[0] === "@path" || keys[0] === "@local") && typeof v[keys[0]] === "string") {
         const binding = getBinding(v);
         if (!binding) return "";
@@ -196,7 +281,21 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
 
   // ── component renderers ───────────────────────────────────────────
   function boundedChildren(def) {
-    return (def.children || []).slice(0, 512);
+    if (!Array.isArray(def.children)) return [];
+    const out = [];
+    for (const child of def.children.slice(0, 512)) {
+      if (typeof child === "string") {
+        out.push(child);
+      } else if (isObject(child) && typeof child.componentId === "string" && typeof child.path === "string") {
+        // Template ChildList: expand from data model
+        const items = pointerGet(state.dataModel, child.path);
+        if (Array.isArray(items)) {
+          for (let idx = 0; idx < items.length && out.length <= 512; idx++)
+            out.push(child.componentId);
+        }
+      }
+    }
+    return out.slice(0, 512);
   }
 
   // Bound displayed text by UTF-8 bytes without splitting a surrogate pair.
@@ -457,6 +556,7 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
       const renderedGeneration = generation;
       const eventAction = def.action && def.action.event;
       const localAction = def.action && def.action.local;
+      const functionAction = def.action && def.action.functionCall;
       el.addEventListener("click", () => {
         if (renderedGeneration !== generation) return;
         if (localAction) {
@@ -464,6 +564,10 @@ window.createA2uiRenderer = function (state, fireAction, options = {}) {
             if (typeof options.onLocalChange === "function") options.onLocalChange({ action: localAction, state });
             else renderTree(surfaceRoot);
           }
+          return;
+        }
+        if (functionAction) {
+          evaluateFunctionCall(functionAction);
           return;
         }
         if (eventAction) fireAction(def);

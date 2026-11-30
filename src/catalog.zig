@@ -13,6 +13,11 @@ const validSingleBinding = validation.validSingleBinding;
 const validEditableBinding = validation.validEditableBinding;
 const validBoundPointer = validation.validBoundPointer;
 const validationError = validation.validationError;
+const validateFunctionCall = validation.validateFunctionCall;
+const validateChecks = validation.validateChecks;
+const validateMetadata = validation.validateMetadata;
+const validateAccessibility = validation.validateAccessibility;
+const isValidUAX31 = validation.isValidUAX31;
 
 pub const known_components = [_][]const u8{
     "Column", "Row", "Text", "Button", "TextField", "CheckBox",
@@ -21,6 +26,16 @@ pub const known_components = [_][]const u8{
     "Image", "Icon", "Video", "AudioPlayer", "List", "Divider",
     "Tabs", "Modal", "ChoicePicker", "Slider", "DateTimeInput",
 };
+
+/// Components that support @checks per the A2UI v1.0 spec.
+pub const checkable_components = [_][]const u8{
+    "TextField", "ChoicePicker", "Slider", "CheckBox", "DateTimeInput", "Button",
+};
+
+fn isCheckable(name: []const u8) bool {
+    for (checkable_components) |c| if (std.mem.eql(u8, c, name)) return true;
+    return false;
+}
 
 fn isKnownComponent(name: []const u8) bool {
     for (known_components) |k| if (std.mem.eql(u8, k, name)) return true;
@@ -67,6 +82,24 @@ pub fn validateComponents(result_alloc: std.mem.Allocator, scratch: std.mem.Allo
         const path_prefix = try std.fmt.allocPrint(scratch, "/components/{d}", .{i});
         const comp = c.object.get("component").?.string;
 
+        // --- Common envelope properties (Phase 5) ---
+        if (c.object.get("@catalogId")) |cid| {
+            if (cid != .string or cid.string.len == 0)
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/@catalogId", .{path_prefix}), "@catalogId must be a non-empty string");
+        }
+        if (c.object.get("@accessibility")) |a11y| {
+            if (try validateAccessibility(result_alloc, a11y, try std.fmt.allocPrint(scratch, "{s}/@accessibility", .{path_prefix}))) |e| return e;
+        }
+        if (c.object.get("@metadata")) |meta| {
+            if (try validateMetadata(result_alloc, meta, try std.fmt.allocPrint(scratch, "{s}/@metadata", .{path_prefix}))) |e| return e;
+        }
+        // @checks: only on checkable components
+        if (c.object.get("@checks")) |checks| {
+            if (!isCheckable(comp))
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/@checks", .{path_prefix}), try std.fmt.allocPrint(scratch, "@checks is not supported on component \"{s}\" (checkable: {s})", .{ comp, try std.mem.join(scratch, ", ", &checkable_components) }));
+            if (try validateChecks(result_alloc, checks, try std.fmt.allocPrint(scratch, "{s}/@checks", .{path_prefix}))) |e| return e;
+        }
+
         if (c.object.get("visible")) |visible| {
             switch (visible) {
                 .bool => {},
@@ -78,10 +111,23 @@ pub fn validateComponents(result_alloc: std.mem.Allocator, scratch: std.mem.Allo
 
         if (c.object.get("children")) |ch| {
             if (ch != .array)
-                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/children", .{path_prefix}), "children must be an array of component ids (template ChildLists are not supported)");
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/children", .{path_prefix}), "children must be an array of component ids or a template ChildList");
             for (ch.array.items, 0..) |kid, k| {
-                if (kid != .string)
-                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/children/{d}", .{ path_prefix, k }), "child reference must be a component id string");
+                if (kid == .string) continue; // static ID ref
+                // Template ChildList item: {componentId, path}
+                if (kid == .object and kid.object.get("componentId") != null and kid.object.get("path") != null) {
+                    const cid_val = kid.object.get("componentId").?;
+                    const path_val = kid.object.get("path").?;
+                    if (cid_val != .string or cid_val.string.len == 0)
+                        return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/children/{d}/componentId", .{ path_prefix, k }), "template ChildList componentId must be a non-empty string");
+                    if (path_val != .string or !validBoundPointer(path_val.string))
+                        return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/children/{d}/path", .{ path_prefix, k }), "template ChildList path must be a valid non-root JSON pointer");
+                    // No extra keys allowed
+                    if (kid.object.count() != 2)
+                        return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/children/{d}", .{ path_prefix, k }), "template ChildList item must have exactly componentId and path");
+                    continue;
+                }
+                return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/children/{d}", .{ path_prefix, k }), "child must be a component id string or a template ChildList ({componentId, path})");
             }
         }
         if (c.object.get("child")) |ch| {
@@ -118,10 +164,17 @@ pub fn validateComponents(result_alloc: std.mem.Allocator, scratch: std.mem.Allo
                     return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/action", .{path_prefix}), "action must be an object");
                 const ev_opt = act.object.get("event");
                 const local_opt = act.object.get("local");
-                if ((ev_opt == null) == (local_opt == null) or act.object.count() != 1)
-                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/action", .{path_prefix}), "action must contain exactly one of event or local");
+                const fcall_opt = act.object.get("functionCall");
+                // Must have exactly one of event, local, or functionCall
+                const count = @as(u8, @intFromBool(ev_opt != null)) +
+                    @as(u8, @intFromBool(local_opt != null)) +
+                    @as(u8, @intFromBool(fcall_opt != null));
+                if (count != 1 or act.object.count() != 1)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/action", .{path_prefix}), "action must contain exactly one of event, local, or functionCall");
                 if (local_opt) |local| {
                     if (try validateLocalAction(result_alloc, scratch, local, try std.fmt.allocPrint(scratch, "{s}/action/local", .{path_prefix}))) |e| return e;
+                } else if (fcall_opt) |fcall| {
+                    if (try validateFunctionCall(result_alloc, fcall, try std.fmt.allocPrint(scratch, "{s}/action/functionCall", .{path_prefix}))) |e| return e;
                 } else if (ev_opt) |ev| {
                     if (ev != .object)
                         return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/action/event", .{path_prefix}), "action.event must be an object");
@@ -381,8 +434,8 @@ pub fn validateComponents(result_alloc: std.mem.Allocator, scratch: std.mem.Allo
                     return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/min", .{path_prefix}), "Slider.min must be a number");
             }
             if (c.object.get("steps")) |s| {
-                if (s != .integer)
-                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/steps", .{path_prefix}), "Slider.steps must be an integer");
+                if (s != .integer or s.integer < 1)
+                    return try validationError(result_alloc, "VALIDATION_FAILED", try std.fmt.allocPrint(scratch, "{s}/steps", .{path_prefix}), "Slider.steps must be a positive integer");
             }
         } else if (std.mem.eql(u8, comp, "DateTimeInput")) {
             const value = c.object.get("value") orelse
